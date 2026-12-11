@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from './client';
+import type { Deployment } from './deployments';
+import { POLL_MS, projectKey, projectsKey } from './keys';
 
 export interface Project {
   id: number;
@@ -7,8 +9,9 @@ export interface Project {
   createdAt: string;
 }
 
-const projectsKey = ['projects'] as const;
-const projectKey = (id: number) => ['projects', id] as const;
+export interface ProjectDetail extends Project {
+  deployments: Deployment[];
+}
 
 export function useProjects() {
   return useQuery({
@@ -17,10 +20,12 @@ export function useProjects() {
   });
 }
 
+/** The Project with its Deployments, polled so Status changes show up. */
 export function useProject(id: number) {
   return useQuery({
     queryKey: projectKey(id),
-    queryFn: () => apiFetch<Project>(`/projects/${id}`),
+    queryFn: () => apiFetch<ProjectDetail>(`/projects/${id}`),
+    refetchInterval: POLL_MS,
   });
 }
 
