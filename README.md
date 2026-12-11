@@ -40,8 +40,6 @@ Out of scope for the MVP: VMs, Kubernetes, teams/roles, real billing, support ti
 
 ## Getting started
 
-> These commands become available as the milestones land.
-
 ### Prerequisites
 
 - Go 1.22+
@@ -51,8 +49,10 @@ Out of scope for the MVP: VMs, Kubernetes, teams/roles, real billing, support ti
 ### Development
 
 ```sh
+make install  # once: installs frontend dependencies
 make dev      # Go API on :8080 + Vite dev server (proxies /api) on :5173
-make test     # Go tests (domain logic runs against FakeRuntime)
+make test     # go vet + Go tests
+make help     # list all tasks
 ```
 
 ### Demo build
@@ -75,7 +75,7 @@ make build    # builds the frontend, embeds it, produces ./oblak
 ## Repository layout
 
 ```
-backend/       Go: cmd/oblak + internal/{api, auth, config, deployments, plans, runtime, store}
+backend/       Go: cmd/oblak + internal/{api, auth, config, deployments, plans, runtime, store, web}
 frontend/      React app
 docs/
   PLAN.md      implementation plan, data model, API, milestones

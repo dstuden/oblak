@@ -5,7 +5,7 @@
 
 # Frontend
 node_modules/
-frontend/dist/
+backend/internal/web/dist/
 .vite/
 
 # Editors / OS

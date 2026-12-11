@@ -31,6 +31,7 @@ backend/
     deployments/            domain service: create/start/stop/restart/delete, status sync, port allocation
     runtime/                Runtime interface + fake/ + docker/
     api/                    thin HTTP handlers, JSON in/out, route table
+    web/                    serves the UI; `npm run build` writes into web/dist, embedded only with `-tags prod`
 frontend/
   src/
     api/                    typed fetch client + TanStack Query hooks
