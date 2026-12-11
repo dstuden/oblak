@@ -46,7 +46,7 @@ Dependency rule: `api → deployments → (Store, Runtime interfaces)`. `deploym
 
 ```
 users        id, email UNIQUE, password_hash, is_admin, created_at
-sessions     token PK, user_id → users, expires_at
+sessions     token_hash PK (SHA-256 of the cookie value), user_id → users, expires_at
 projects     id, user_id → users, name, created_at
 deployments  id, project_id → projects (ON DELETE CASCADE), name,
              source_type ('image'|'compose'),
