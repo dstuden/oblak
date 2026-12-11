@@ -16,6 +16,7 @@ import (
 	"oblak/internal/api"
 	"oblak/internal/auth"
 	"oblak/internal/config"
+	"oblak/internal/projects"
 	"oblak/internal/store"
 	"oblak/internal/web"
 )
@@ -49,8 +50,9 @@ func run() error {
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api.NewHandler(api.Deps{
-		Runtime: string(cfg.Runtime),
-		Auth:    authSvc,
+		Runtime:  string(cfg.Runtime),
+		Auth:     authSvc,
+		Projects: projects.NewService(st),
 	}))
 	mux.Handle("/", web.Handler())
 

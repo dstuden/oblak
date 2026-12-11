@@ -37,3 +37,17 @@ _Avoid_: State, health
 **Plan**:
 A named, fixed-price size tier (e.g. "Mini, 5 €/month") chosen for each Deployment. It is shown only for display; no money moves.
 _Avoid_: Tier, package, SKU, subscription
+
+## Slovenian UI terms
+
+The UI is in Slovenian. Always use these translations:
+
+| Term | In the UI |
+|---|---|
+| User | uporabnik |
+| Admin | skrbnik |
+| Project | projekt |
+| Deployment | namestitev |
+| Source | vir: **slika** (Image) or **Compose datoteka** (Compose file) |
+| Status | stanje: **v pripravi** (pending), **deluje** (running), **ustavljena** (stopped), **napaka** (failed) |
+| Plan | paket |

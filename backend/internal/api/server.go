@@ -6,13 +6,15 @@ import (
 	"net/http"
 
 	"oblak/internal/auth"
+	"oblak/internal/projects"
 )
 
 // Deps are the collaborators the HTTP handlers need.
 type Deps struct {
 	// Runtime is the name of the active Runtime ("docker" or "fake"), reported by /api/health.
-	Runtime string
-	Auth    *auth.Service
+	Runtime  string
+	Auth     *auth.Service
+	Projects *projects.Service
 }
 
 type server struct {
@@ -30,6 +32,11 @@ func NewHandler(deps Deps) http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	mux.HandleFunc("GET /api/auth/me", s.requireUser(s.me))
+
+	mux.HandleFunc("GET /api/projects", s.requireUser(s.listProjects))
+	mux.HandleFunc("POST /api/projects", s.requireUser(s.createProject))
+	mux.HandleFunc("GET /api/projects/{id}", s.requireUser(s.getProject))
+	mux.HandleFunc("DELETE /api/projects/{id}", s.requireUser(s.deleteProject))
 
 	// Unknown /api paths return a JSON 404 instead of falling through to the UI.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

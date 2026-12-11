@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"oblak/internal/auth"
+	"oblak/internal/projects"
 	"oblak/internal/store"
 )
 
@@ -23,7 +25,11 @@ func newTestServer(t *testing.T) *httptest.Server {
 	}
 	t.Cleanup(func() { st.Close() })
 
-	srv := httptest.NewServer(NewHandler(Deps{Runtime: "fake", Auth: auth.NewService(st)}))
+	srv := httptest.NewServer(NewHandler(Deps{
+		Runtime:  "fake",
+		Auth:     auth.NewService(st),
+		Projects: projects.NewService(st),
+	}))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -135,5 +141,62 @@ func TestRegisterValidation(t *testing.T) {
 	code := do(t, newClient(t), "POST", srv.URL+"/api/auth/register", credentials{Email: "x", Password: "geslo1234"}, &body)
 	if code != 400 || body["error"] == "" {
 		t.Fatalf("register with bad email = %d %v, want 400 with message", code, body)
+	}
+}
+
+// registeredClient registers a new User and returns a logged-in client.
+func registeredClient(t *testing.T, srv *httptest.Server, email string) *http.Client {
+	t.Helper()
+	c := newClient(t)
+	if code := do(t, c, "POST", srv.URL+"/api/auth/register", credentials{Email: email, Password: "geslo1234"}, nil); code != 201 {
+		t.Fatalf("register %s = %d", email, code)
+	}
+	return c
+}
+
+func TestProjectsCRUDAndOwnership(t *testing.T) {
+	srv := newTestServer(t)
+	ana := registeredClient(t, srv, "ana@example.com")
+	bojan := registeredClient(t, srv, "bojan@example.com")
+
+	if code := do(t, newClient(t), "GET", srv.URL+"/api/projects", nil, nil); code != 401 {
+		t.Fatalf("anonymous list = %d, want 401", code)
+	}
+
+	var p projectJSON
+	if code := do(t, ana, "POST", srv.URL+"/api/projects", map[string]string{"name": "Blog"}, &p); code != 201 {
+		t.Fatalf("create = %d", code)
+	}
+	if code := do(t, ana, "POST", srv.URL+"/api/projects", map[string]string{"name": "Blog"}, nil); code != 409 {
+		t.Fatalf("duplicate create = %d, want 409", code)
+	}
+	if code := do(t, ana, "POST", srv.URL+"/api/projects", map[string]string{"name": ""}, nil); code != 400 {
+		t.Fatalf("blank create = %d, want 400", code)
+	}
+
+	var list []projectJSON
+	if code := do(t, ana, "GET", srv.URL+"/api/projects", nil, &list); code != 200 || len(list) != 1 || list[0].ID != p.ID {
+		t.Fatalf("ana list = %d %+v", code, list)
+	}
+	if code := do(t, bojan, "GET", srv.URL+"/api/projects", nil, &list); code != 200 || len(list) != 0 {
+		t.Fatalf("bojan list = %d %+v, want empty", code, list)
+	}
+
+	url := fmt.Sprintf("%s/api/projects/%d", srv.URL, p.ID)
+	if code := do(t, bojan, "GET", url, nil, nil); code != 404 {
+		t.Fatalf("bojan get ana's project = %d, want 404", code)
+	}
+	if code := do(t, bojan, "DELETE", url, nil, nil); code != 404 {
+		t.Fatalf("bojan delete ana's project = %d, want 404", code)
+	}
+	if code := do(t, ana, "GET", srv.URL+"/api/projects/abc", nil, nil); code != 404 {
+		t.Fatalf("bad id = %d, want 404", code)
+	}
+
+	if code := do(t, ana, "DELETE", url, nil, nil); code != 204 {
+		t.Fatalf("delete = %d", code)
+	}
+	if code := do(t, ana, "GET", url, nil, nil); code != 404 {
+		t.Fatalf("get after delete = %d, want 404", code)
 	}
 }
