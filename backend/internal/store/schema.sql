@@ -23,3 +23,22 @@ CREATE TABLE IF NOT EXISTS projects (
     created_at INTEGER NOT NULL,
     UNIQUE (user_id, name)
 );
+
+-- Image Deployments use image/container_port/env_json/host_port;
+-- Compose Deployments use compose_yaml. Unused columns keep their defaults.
+CREATE TABLE IF NOT EXISTS deployments (
+    id             INTEGER PRIMARY KEY,
+    project_id     INTEGER NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+    name           TEXT    NOT NULL,
+    source_type    TEXT    NOT NULL CHECK (source_type IN ('image', 'compose')),
+    image          TEXT    NOT NULL DEFAULT '',
+    container_port INTEGER NOT NULL DEFAULT 0,
+    env_json       TEXT    NOT NULL DEFAULT '{}',
+    compose_yaml   TEXT    NOT NULL DEFAULT '',
+    host_port      INTEGER UNIQUE, -- NULL for Compose Deployments
+    plan_id        TEXT    NOT NULL,
+    status         TEXT    NOT NULL CHECK (status IN ('pending', 'running', 'stopped', 'failed')),
+    error          TEXT    NOT NULL DEFAULT '',
+    created_at     INTEGER NOT NULL,
+    UNIQUE (project_id, name)
+);

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"oblak/internal/auth"
+	"oblak/internal/deployments"
 	"oblak/internal/projects"
 )
 
@@ -58,7 +59,15 @@ func (s *server) getProject(w http.ResponseWriter, r *http.Request, user auth.Us
 		writeProjectError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toProjectJSON(p))
+	list, err := s.Deployments.List(r.Context(), user, id)
+	if err != nil {
+		writeProjectError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		projectJSON
+		Deployments []deploymentJSON `json:"deployments"`
+	}{toProjectJSON(p), toDeploymentsJSON(list)})
 }
 
 func (s *server) deleteProject(w http.ResponseWriter, r *http.Request, user auth.User) {
@@ -82,6 +91,8 @@ func writeProjectError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, projects.ErrNameTaken):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, deployments.ErrBusy):
+		writeError(w, http.StatusConflict, "a deployment in this project is still being deployed, try again in a moment")
 	default:
 		writeInternalError(w, r, err)
 	}

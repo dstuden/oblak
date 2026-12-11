@@ -12,7 +12,9 @@ import (
 	"testing"
 
 	"oblak/internal/auth"
+	"oblak/internal/deployments"
 	"oblak/internal/projects"
+	"oblak/internal/runtime/fake"
 	"oblak/internal/store"
 )
 
@@ -25,10 +27,16 @@ func newTestServer(t *testing.T) *httptest.Server {
 	}
 	t.Cleanup(func() { st.Close() })
 
+	rt := fake.New()
+	rt.DeployDelay = 0
+	deploySvc := deployments.NewService(st, st, rt)
+	t.Cleanup(deploySvc.Wait)
+
 	srv := httptest.NewServer(NewHandler(Deps{
-		Runtime:  "fake",
-		Auth:     auth.NewService(st),
-		Projects: projects.NewService(st),
+		Runtime:     rt.Name(),
+		Auth:        auth.NewService(st),
+		Projects:    projects.NewService(st, deploySvc),
+		Deployments: deploySvc,
 	}))
 	t.Cleanup(srv.Close)
 	return srv

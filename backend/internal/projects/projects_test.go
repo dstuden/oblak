@@ -37,7 +37,7 @@ func newFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	return fixture{
-		svc:   projects.NewService(st),
+		svc:   projects.NewService(st, nil),
 		ana:   ana,
 		bojan: bojan,
 		admin: auth.User{ID: 999, IsAdmin: true},

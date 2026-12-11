@@ -35,6 +35,17 @@ type Store interface {
 	DeleteProject(ctx context.Context, id int64) error
 }
 
+// VisibleTo reports whether the User may see and manage the Project.
+func (p Project) VisibleTo(u auth.User) bool {
+	return p.UserID == u.ID || u.IsAdmin
+}
+
+// Teardown removes everything that lives inside a Project before it's deleted.
+// deployments.Service implements it.
+type Teardown interface {
+	TeardownProject(ctx context.Context, projectID int64) error
+}
+
 var (
 	ErrNotFound  = errors.New("project not found")
 	ErrNameTaken = errors.New("you already have a project with this name")
@@ -49,12 +60,15 @@ const MaxNameLength = 64
 
 // Service implements the Project use cases.
 type Service struct {
-	store Store
-	now   func() time.Time
+	store    Store
+	teardown Teardown
+	now      func() time.Time
 }
 
-func NewService(store Store) *Service {
-	return &Service{store: store, now: time.Now}
+// NewService creates the Service. teardown may be nil when nothing lives
+// inside Projects (as in some tests).
+func NewService(store Store, teardown Teardown) *Service {
+	return &Service{store: store, teardown: teardown, now: time.Now}
 }
 
 // List returns the actor's own Projects.
@@ -80,17 +94,22 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id int64) (Project, 
 	if err != nil {
 		return Project{}, err
 	}
-	if p.UserID != actor.ID && !actor.IsAdmin {
+	if !p.VisibleTo(actor) {
 		return Project{}, ErrNotFound
 	}
 	return p, nil
 }
 
-// Delete removes the Project if the actor may see it.
-// Once Deployments exist (milestone 4), their containers must be removed first.
+// Delete tears down everything inside the Project (its Deployments, including
+// their containers) and then removes the Project itself.
 func (s *Service) Delete(ctx context.Context, actor auth.User, id int64) error {
 	if _, err := s.Get(ctx, actor, id); err != nil {
 		return err
+	}
+	if s.teardown != nil {
+		if err := s.teardown.TeardownProject(ctx, id); err != nil {
+			return err
+		}
 	}
 	return s.store.DeleteProject(ctx, id)
 }

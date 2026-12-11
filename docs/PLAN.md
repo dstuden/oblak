@@ -59,27 +59,35 @@ deployments  id, project_id → projects (ON DELETE CASCADE), name,
 
 ## Runtime interface
 
+See `backend/internal/runtime/runtime.go` for the full contract.
+
 ```go
 type Runtime interface {
-    Deploy(ctx context.Context, d Deployment) error   // pull + create + start
-    Start(ctx context.Context, id string) error
-    Stop(ctx context.Context, id string) error
-    Remove(ctx context.Context, id string) error
-    Status(ctx context.Context, id string) (Status, error)
-    Logs(ctx context.Context, id string, tail int) (string, error)
+    Name() string                                              // "fake" or "docker"
+    Deploy(ctx context.Context, spec Spec) error               // pull + create + start; may take minutes
+    Start(ctx context.Context, id int64) error
+    Stop(ctx context.Context, id int64) error
+    Remove(ctx context.Context, id int64) error                // idempotent
+    State(ctx context.Context, id int64) (State, error)        // running | not_running | missing
+    Logs(ctx context.Context, id int64, tail int) (string, error)
 }
 ```
 
+- A Runtime reports only whether something is running. The domain decides `stopped` vs `failed`, because it knows whether the User asked for the stop.
 - Every container gets the label `oblak.deployment=<id>`; compose projects are named `oblak-<id>`.
 - Image Deployments get CPU/memory limits from their Plan; Compose Deployments don't (display only).
 - The backend selects the Runtime with `OBLAK_RUNTIME=fake|docker` (default `docker`; if Docker can't be reached, log a warning and use `fake`).
+- FakeRuntime demo trick: an image whose name contains `fail` fails to deploy.
 
 ## Behaviour
 
-- **Create** stores the Deployment as `pending` and returns 201. A goroutine runs `Runtime.Deploy`, then sets the status to `running` or `failed` (with `error`).
-- **Status sync**: every 10 s, compare non-pending Deployments with `Runtime.Status` and update the database.
+- **Create** stores the Deployment as `pending` and returns 201. A background job runs `Runtime.Deploy`, then sets the status to `running` or `failed` (with `error`).
+- **Actions**: Stop works on `running`. Start works on `stopped`; on `failed` it **redeploys** from scratch in the background (back to `pending`). Restart = stop + start. Anything else is a no-op.
+- **Per-Deployment lock**: a background deploy holds it; actions `TryLock` it and answer **409 busy** if it's taken (e.g. stopping while still deploying); the status sync skips locked Deployments. This prevents a user action and the sync from overwriting each other.
+- **Status sync**: every 10 s, for `running`/`stopped` Deployments, compare with `Runtime.State`: expected running but not running → `failed`; missing → `failed`; stopped but running → `running`.
+- **Restarts of Oblak**: shutdown cancels in-flight deploys; at startup, anything still `pending` becomes `failed` ("interrupted").
 - **Host port**: the lowest free port in 20000–20999 that no Deployment in the database uses. If the bind fails at runtime, the status becomes `failed`.
-- **Delete Project**: remove every Deployment's containers, then delete the rows. The UI confirms with a list of what will be removed.
+- **Delete Project**: `projects.Service` calls its `Teardown` hook (implemented by `deployments.Service`) to remove every Deployment's containers, then deletes the rows. 409 if a Deployment is mid-deploy. The UI confirms with a list of what will be removed.
 - **Ownership**: every query is scoped to the current User; an Admin bypasses the scope.
 - **Monthly cost**: the sum of the Plan prices of the User's `running` Deployments.
 
@@ -116,7 +124,9 @@ Each milestone ends in something runnable.
 1. **Skeleton**: repo layout, Go module, Vite app, Makefile (`make dev`, `make build`, `make test`), Go embeds `frontend/dist`, `/api/health`.
 2. **Auth**: schema, store, register/login/logout/me, Admin seeding, Login/Register pages, protected routes.
 3. **Projects**: CRUD API + Projects list/detail pages.
-4. **Deployments on FakeRuntime**: Plans, domain service, create/actions/logs API, New Deployment form (Image tab), Deployment detail with polling. *The whole product is now demoable end to end.*
+4. **Deployments on FakeRuntime**, in two parts:
+   - **4a. Backend**: Plans, Runtime interface, FakeRuntime, domain service (create/actions/logs/status sync/teardown), store, API.
+   - **4b. UI**: Deployment list on the Project page, New Deployment form (Image tab), Deployment detail with polling, logs and actions. *The whole product is now demoable end to end.*
 5. **DockerRuntime (Image)**: Docker SDK, labels, port mapping, Plan limits, status sync loop, opt-in integration test (`go test -tags docker`).
 6. **Compose Sources**: `docker compose -p oblak-<id>` up/stop/down/ps/logs, Compose tab in the form (textarea).
 7. **Admin + cost**: monthly cost on dashboard, Admin overview page.

@@ -16,7 +16,10 @@ import (
 	"oblak/internal/api"
 	"oblak/internal/auth"
 	"oblak/internal/config"
+	"oblak/internal/deployments"
 	"oblak/internal/projects"
+	"oblak/internal/runtime"
+	"oblak/internal/runtime/fake"
 	"oblak/internal/store"
 	"oblak/internal/web"
 )
@@ -48,11 +51,20 @@ func run() error {
 		return err
 	}
 
+	rt := newRuntime(cfg)
+	deploySvc := deployments.NewService(st, st, rt)
+	defer deploySvc.Close()
+	if err := deploySvc.RecoverInterrupted(ctx); err != nil {
+		return err
+	}
+	go deploySvc.RunStatusSync(ctx, statusSyncInterval)
+
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api.NewHandler(api.Deps{
-		Runtime:  string(cfg.Runtime),
-		Auth:     authSvc,
-		Projects: projects.NewService(st),
+		Runtime:     rt.Name(),
+		Auth:        authSvc,
+		Projects:    projects.NewService(st, deploySvc),
+		Deployments: deploySvc,
 	}))
 	mux.Handle("/", web.Handler())
 
@@ -64,7 +76,7 @@ func run() error {
 
 	errc := make(chan error, 1)
 	go func() {
-		slog.Info("oblak listening", "addr", cfg.Addr, "runtime", cfg.Runtime)
+		slog.Info("oblak listening", "addr", cfg.Addr, "runtime", rt.Name())
 		errc <- srv.ListenAndServe()
 	}()
 
@@ -80,6 +92,17 @@ func run() error {
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)
 	}
+}
+
+const statusSyncInterval = 10 * time.Second
+
+// newRuntime picks the Runtime that runs Deployments.
+func newRuntime(cfg config.Config) runtime.Runtime {
+	if cfg.Runtime == config.RuntimeDocker {
+		// DockerRuntime arrives in milestone 5.
+		slog.Warn("the Docker runtime is not implemented yet; using the fake runtime")
+	}
+	return fake.New()
 }
 
 func seedAdmin(ctx context.Context, svc *auth.Service, cfg config.Config) error {

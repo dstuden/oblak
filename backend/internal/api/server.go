@@ -6,15 +6,17 @@ import (
 	"net/http"
 
 	"oblak/internal/auth"
+	"oblak/internal/deployments"
 	"oblak/internal/projects"
 )
 
 // Deps are the collaborators the HTTP handlers need.
 type Deps struct {
 	// Runtime is the name of the active Runtime ("docker" or "fake"), reported by /api/health.
-	Runtime  string
-	Auth     *auth.Service
-	Projects *projects.Service
+	Runtime     string
+	Auth        *auth.Service
+	Projects    *projects.Service
+	Deployments *deployments.Service
 }
 
 type server struct {
@@ -37,6 +39,15 @@ func NewHandler(deps Deps) http.Handler {
 	mux.HandleFunc("POST /api/projects", s.requireUser(s.createProject))
 	mux.HandleFunc("GET /api/projects/{id}", s.requireUser(s.getProject))
 	mux.HandleFunc("DELETE /api/projects/{id}", s.requireUser(s.deleteProject))
+
+	mux.HandleFunc("GET /api/plans", s.requireUser(s.listPlans))
+	mux.HandleFunc("POST /api/projects/{id}/deployments", s.requireUser(s.createDeployment))
+	mux.HandleFunc("GET /api/deployments/{id}", s.requireUser(s.getDeployment))
+	mux.HandleFunc("POST /api/deployments/{id}/start", s.requireUser(s.deploymentActionHandler(s.Deployments.Start)))
+	mux.HandleFunc("POST /api/deployments/{id}/stop", s.requireUser(s.deploymentActionHandler(s.Deployments.Stop)))
+	mux.HandleFunc("POST /api/deployments/{id}/restart", s.requireUser(s.deploymentActionHandler(s.Deployments.Restart)))
+	mux.HandleFunc("DELETE /api/deployments/{id}", s.requireUser(s.deleteDeployment))
+	mux.HandleFunc("GET /api/deployments/{id}/logs", s.requireUser(s.deploymentLogs))
 
 	// Unknown /api paths return a JSON 404 instead of falling through to the UI.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
