@@ -1,0 +1,39 @@
+# Oblak
+
+Oblak is a small self-hosted cloud panel. Users deploy containerized apps through a web UI, and the apps run on the machine that hosts the panel. It is a demo of a simple, Slovenian-language alternative to large cloud providers.
+
+## Language
+
+### People
+
+**User**:
+A person with an account who owns Projects and their Deployments.
+_Avoid_: Customer, client, account, tenant
+
+**Admin**:
+A User with a special role who can see and manage every User's Projects and Deployments.
+_Avoid_: Superuser, operator
+
+### Workloads
+
+**Project**:
+A named group of Deployments owned by one User.
+_Avoid_: Workspace, app, namespace
+
+**Deployment**:
+One unit of a User's software inside a Project, created from a single Source and run by the platform.
+_Avoid_: Service, instance, container, app
+
+**Source**:
+What a Deployment is created from: either an **Image** (a Docker image reference with port and environment variables) or a **Compose file** (a pasted docker-compose definition).
+_Avoid_: Template, spec, artifact
+
+**Status**:
+The lifecycle state of a Deployment: pending, running, stopped or failed.
+_Avoid_: State, health
+
+### Pricing
+
+**Plan**:
+A named, fixed-price size tier (e.g. "Mini, 5 €/month") chosen for each Deployment. It is shown only for display; no money moves.
+_Avoid_: Tier, package, SKU, subscription

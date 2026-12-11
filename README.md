@@ -1,0 +1,92 @@
+# Oblak
+
+**Oblak** ("cloud" in Slovenian) is a small, self-hosted cloud panel: a lightweight, Slovenian-language take on the "deploy a container in a few clicks" part of AWS. Users sign up, create Projects and deploy Docker images or `docker-compose` files from a web UI. Apps run on the machine that hosts Oblak, and each one is reachable at `http://localhost:<port>`.
+
+It's a student demo project, not a production cloud. The original project idea (in Slovenian) is in [`docs/IDEA.md`](docs/IDEA.md).
+
+> **Status:** planning done, implementation starting. See the milestones in [`docs/PLAN.md`](docs/PLAN.md#build-order-milestones).
+
+## Features (MVP)
+
+- Register / log in; one seeded **Admin** who sees everything
+- **Projects** that group your Deployments
+- **Deployments** from a Docker **Image** (image, port, env vars) or a pasted **Compose file**
+- Live **Status** (pending / running / stopped / failed), logs, start / stop / restart / delete
+- Fixed-price **Plans** (Mini / Standard / Pro) with CPU and memory limits and a monthly cost estimate (display only, no payments)
+- UI in Slovenian
+
+Out of scope for the MVP: VMs, Kubernetes, teams/roles, real billing, support tickets, editing Deployments.
+
+## Architecture
+
+```
+┌──────────────────────┐   HTTP/JSON    ┌──────────────────────────────────────────────┐
+│ React + Vite + TS    │ ─────────────► │ Go backend (single binary, embeds the UI)    │
+│ Mantine, TanStack    │   /api/...     │                                              │
+│ Query (polls ~3 s)   │                │  api ──► deployments (domain logic)          │
+└──────────────────────┘                │              │               │               │
+                                        │        Store interface  Runtime interface    │
+                                        │              │               │               │
+                                        │          SQLite      FakeRuntime │ DockerRuntime
+                                        └──────────────────────────────────┼───────────┘
+                                                                           ▼
+                                                              Docker on localhost
+                                                       (SDK for images, `docker compose` CLI)
+```
+
+- The domain logic never talks to Docker directly; it goes through the `Runtime` interface ([ADR-0002](docs/adr/0002-runtime-abstraction.md)).
+- `FakeRuntime` lets you develop and demo without Docker.
+- The whole platform ships as one binary with SQLite ([ADR-0001](docs/adr/0001-go-sqlite-single-binary.md)).
+
+## Getting started
+
+> These commands become available as the milestones land.
+
+### Prerequisites
+
+- Go 1.22+
+- Node.js 20+
+- Docker with the Compose plugin (optional: without it, use `OBLAK_RUNTIME=fake`)
+
+### Development
+
+```sh
+make dev      # Go API on :8080 + Vite dev server (proxies /api) on :5173
+make test     # Go tests (domain logic runs against FakeRuntime)
+```
+
+### Demo build
+
+```sh
+make build    # builds the frontend, embeds it, produces ./oblak
+./oblak       # open http://localhost:8080
+```
+
+### Configuration
+
+| Variable | Default | Description |
+|---|---|---|
+| `OBLAK_ADDR` | `:8080` | HTTP listen address |
+| `OBLAK_DB` | `oblak.db` | SQLite file path |
+| `OBLAK_RUNTIME` | `docker` | `docker` or `fake` (falls back to `fake` if Docker is unreachable) |
+| `OBLAK_ADMIN_EMAIL` | `admin@oblak.local` | Admin seeded on first start |
+| `OBLAK_ADMIN_PASSWORD` | `admin` | Change this for anything but local dev |
+
+## Repository layout
+
+```
+backend/       Go: cmd/oblak + internal/{api, auth, config, deployments, plans, runtime, store}
+frontend/      React app
+docs/
+  PLAN.md      implementation plan, data model, API, milestones
+  adr/         architecture decision records
+  IDEA.md      original project proposal (Slovenian)
+GLOSSARY.md    domain vocabulary — read this first
+```
+
+## Contributing
+
+1. Read [`GLOSSARY.md`](GLOSSARY.md) and use its terms in code and UI (Deployment, not "service" or "container").
+2. Check [`docs/PLAN.md`](docs/PLAN.md) for the API contract and where things live.
+3. If you make a decision that's hard to reverse, add an ADR in [`docs/adr/`](docs/adr/).
+4. Want a new kind of workload (e.g. VMs)? Add a new `Runtime` implementation; the domain and API layers shouldn't need to change.
