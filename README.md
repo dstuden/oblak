@@ -4,7 +4,7 @@
 
 It's a student demo project, not a production cloud. The original project idea (in Slovenian) is in [`docs/IDEA.md`](docs/IDEA.md).
 
-> **Status:** planning done, implementation starting. See the milestones in [`docs/PLAN.md`](docs/PLAN.md#build-order-milestones).
+> **Status:** Image Deployments run as real Docker containers. Compose files, the Admin overview and polish are next. See the milestones in [`docs/PLAN.md`](docs/PLAN.md#build-order-milestones).
 
 ## Features (MVP)
 
@@ -51,8 +51,9 @@ Out of scope for the MVP: VMs, Kubernetes, teams/roles, real billing, support ti
 ```sh
 make install  # once: installs frontend dependencies
 make dev      # Go API on :8080 + Vite dev server (proxies /api) on :5173
-make test     # go vet + Go tests
-make help     # list all tasks
+make test         # go vet + Go tests (no Docker needed)
+make test-docker  # integration tests against your local Docker engine
+make help         # list all tasks
 ```
 
 ### Demo build
@@ -71,6 +72,14 @@ make build    # builds the frontend, embeds it, produces ./oblak
 | `OBLAK_RUNTIME` | `docker` | `docker` or `fake` (falls back to `fake` if Docker is unreachable) |
 | `OBLAK_ADMIN_EMAIL` | `admin@oblak.local` | Admin seeded on first start |
 | `OBLAK_ADMIN_PASSWORD` | `admin` | Change this for anything but local dev |
+
+### Demo tips
+
+- **Pull images before the demo** (`docker pull nginx:alpine`). Oblak pulls an image only if it isn't on the machine yet, so a first pull on slow Wi-Fi can leave a Deployment in "v pripravi" for minutes. Already-present images start in about a second.
+- **No Docker?** Run `OBLAK_RUNTIME=fake ./oblak`. Everything works, but nothing really runs, and the header shows a "testni način" badge. Oblak also falls back to this automatically when Docker isn't reachable.
+- **Showing a failure:** an image that doesn't exist (e.g. `oblak-test/nope:1`) fails with Docker's error message. In fake mode, any image name containing `fail` does the same.
+- **Showing crash detection:** `docker kill oblak-<id>` and, within about 10 s, the Deployment turns to "napaka".
+- Deployments are published on ports 20000–20999 on all network interfaces, so they're also reachable from other machines on the same network. Containers are named `oblak-<id>` and labelled `oblak.deployment=<id>`.
 
 ## Repository layout
 

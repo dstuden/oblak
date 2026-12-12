@@ -76,6 +76,7 @@ type Runtime interface {
 - A Runtime reports only whether something is running. The domain decides `stopped` vs `failed`, because it knows whether the User asked for the stop.
 - Every container gets the label `oblak.deployment=<id>`; compose projects are named `oblak-<id>`.
 - Image Deployments get CPU/memory limits from their Plan; Compose Deployments don't (display only).
+- DockerRuntime uses the official SDK (`github.com/moby/moby/client`). It **pulls an image only if it's missing** (offline demos, no rate limits; `:latest` doesn't auto-update), sets **no restart policy** (a dead container stays dead so the status sync reports `failed`), and publishes the host port on all interfaces.
 - The backend selects the Runtime with `OBLAK_RUNTIME=fake|docker` (default `docker`; if Docker can't be reached, log a warning and use `fake`).
 - FakeRuntime demo trick: an image whose name contains `fail` fails to deploy.
 

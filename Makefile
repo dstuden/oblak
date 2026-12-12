@@ -1,6 +1,6 @@
 # Oblak — common tasks. Run `make help` for a list.
 
-.PHONY: help install dev dev-api dev-web build test clean
+.PHONY: help install dev dev-api dev-web build test test-docker clean
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -23,6 +23,9 @@ build: ## Build the single ./oblak binary with the UI embedded
 
 test: ## Run backend tests
 	cd backend && go vet ./... && go test ./...
+
+test-docker: ## Run integration tests against the local Docker engine
+	cd backend && go test -tags docker -count=1 ./internal/runtime/docker/
 
 clean: ## Remove build output
 	rm -rf oblak backend/internal/web/dist

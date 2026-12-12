@@ -19,6 +19,7 @@ import (
 	"oblak/internal/deployments"
 	"oblak/internal/projects"
 	"oblak/internal/runtime"
+	"oblak/internal/runtime/docker"
 	"oblak/internal/runtime/fake"
 	"oblak/internal/store"
 	"oblak/internal/web"
@@ -51,7 +52,8 @@ func run() error {
 		return err
 	}
 
-	rt := newRuntime(cfg)
+	rt, closeRuntime := newRuntime(ctx, cfg)
+	defer closeRuntime()
 	deploySvc := deployments.NewService(st, st, rt)
 	defer deploySvc.Close()
 	if err := deploySvc.RecoverInterrupted(ctx); err != nil {
@@ -96,13 +98,18 @@ func run() error {
 
 const statusSyncInterval = 10 * time.Second
 
-// newRuntime picks the Runtime that runs Deployments.
-func newRuntime(cfg config.Config) runtime.Runtime {
+// newRuntime picks the Runtime that runs Deployments. If Docker was asked for
+// but can't be reached, it falls back to the fake Runtime so the panel still
+// starts (the UI then shows the "testni način" badge).
+func newRuntime(ctx context.Context, cfg config.Config) (runtime.Runtime, func()) {
 	if cfg.Runtime == config.RuntimeDocker {
-		// DockerRuntime arrives in milestone 5.
-		slog.Warn("the Docker runtime is not implemented yet; using the fake runtime")
+		rt, err := docker.New(ctx)
+		if err == nil {
+			return rt, func() { rt.Close() }
+		}
+		slog.Warn("falling back to the fake runtime: deployments will not really run", "err", err)
 	}
-	return fake.New()
+	return fake.New(), func() {}
 }
 
 func seedAdmin(ctx context.Context, svc *auth.Service, cfg config.Config) error {
