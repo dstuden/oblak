@@ -5,6 +5,7 @@ export interface User {
   id: number;
   email: string;
   isAdmin: boolean;
+  createdAt: string;
 }
 
 export interface Credentials {
@@ -12,7 +13,7 @@ export interface Credentials {
   password: string;
 }
 
-const meKey = ['me'] as const;
+export const meKey = ['me'] as const;
 
 /** The logged-in User, or null when nobody is logged in. */
 export function useMe() {

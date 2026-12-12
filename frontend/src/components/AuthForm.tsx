@@ -1,5 +1,6 @@
-import { Alert, Button, Center, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Button, Center, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import type { Credentials } from '../api/auth';
 
 interface Props {
@@ -27,9 +28,9 @@ export function AuthForm({ title, submitLabel, onSubmit, loading, error, footer,
       <Paper withBorder shadow="sm" p="xl" w={380} radius="md">
         <form onSubmit={handleSubmit}>
           <Stack>
-            <Title order={2} ta="center">
-              ☁️ Oblak
-            </Title>
+            <Anchor component={Link} to="/" underline="never" c="inherit" ta="center">
+              <Title order={2}>☁️ Oblak</Title>
+            </Anchor>
             <Text ta="center" c="dimmed">
               {title}
             </Text>

@@ -1,0 +1,64 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"time"
+
+	"oblak/internal/auth"
+	"oblak/internal/deployments"
+)
+
+type usageJSON struct {
+	Projects            int `json:"projects"`
+	Deployments         int `json:"deployments"`
+	Running             int `json:"running"`
+	MonthlyCostEURCents int `json:"monthlyCostEurCents"`
+}
+
+// getMyProfile returns the logged-in User with a summary of what they own.
+func (s *server) getMyProfile(w http.ResponseWriter, r *http.Request, user auth.User) {
+	list, err := s.Projects.List(r.Context(), user)
+	if err != nil {
+		writeInternalError(w, r, err)
+		return
+	}
+	usage, err := s.Deployments.UsageFor(r.Context(), user)
+	if err != nil {
+		writeInternalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		userJSON
+		Usage usageJSON `json:"usage"`
+	}{toUserJSON(user), usageJSON{
+		Projects:            len(list),
+		Deployments:         usage.Deployments,
+		Running:             usage.Running,
+		MonthlyCostEURCents: usage.MonthlyCostEURCents,
+	}})
+}
+
+// deleteMe deletes the logged-in User and everything they own. Needs their password.
+func (s *server) deleteMe(w http.ResponseWriter, r *http.Request, user auth.User) {
+	var in struct {
+		Password string `json:"password"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	err := s.Auth.DeleteUser(r.Context(), user, in.Password)
+	switch {
+	case errors.Is(err, auth.ErrWrongPassword), errors.Is(err, auth.ErrAdminUndeletable):
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	case errors.Is(err, deployments.ErrBusy):
+		writeError(w, http.StatusConflict, "a deployment is still being deployed, try again in a moment")
+		return
+	case err != nil:
+		writeInternalError(w, r, err)
+		return
+	}
+	s.setSessionCookie(w, "", time.Unix(0, 0))
+	w.WriteHeader(http.StatusNoContent)
+}

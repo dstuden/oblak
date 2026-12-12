@@ -9,7 +9,7 @@ export function RegisterPage() {
   const register = useRegister();
   const navigate = useNavigate();
 
-  if (me.data) return <Navigate to="/" replace />;
+  if (me.data) return <Navigate to="/projects" replace />;
 
   return (
     <AuthForm
@@ -18,7 +18,7 @@ export function RegisterPage() {
       passwordHint="Vsaj 8 znakov"
       loading={register.isPending}
       error={register.error ? registerErrorMessage(register.error) : null}
-      onSubmit={(c) => register.mutate(c, { onSuccess: () => navigate('/', { replace: true }) })}
+      onSubmit={(c) => register.mutate(c, { onSuccess: () => navigate('/projects', { replace: true }) })}
       footer={
         <>
           Že imate račun?{' '}

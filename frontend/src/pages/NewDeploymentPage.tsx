@@ -45,7 +45,7 @@ export function NewDeploymentPage() {
   return (
     <Stack maw={860}>
       <Breadcrumbs>
-        <Anchor component={Link} to="/">
+        <Anchor component={Link} to="/projects">
           Projekti
         </Anchor>
         <Anchor component={Link} to={`/projects/${projectId}`}>

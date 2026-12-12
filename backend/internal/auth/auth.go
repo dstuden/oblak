@@ -38,12 +38,22 @@ type Store interface {
 	// doesn't exist or expired before now.
 	UserBySession(ctx context.Context, tokenHash string, now time.Time) (User, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
+	// DeleteUser removes the User and, through the database, their sessions.
+	DeleteUser(ctx context.Context, id int64) error
+}
+
+// UserTeardown removes everything a User owns before the User is deleted.
+// projects.Service implements it.
+type UserTeardown interface {
+	TeardownUser(ctx context.Context, userID int64) error
 }
 
 var (
 	ErrNotFound           = errors.New("not found")
 	ErrEmailTaken         = errors.New("email is already registered")
 	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrWrongPassword      = errors.New("incorrect password")
+	ErrAdminUndeletable   = errors.New("the admin account can't be deleted")
 )
 
 // ValidationError is returned for bad input; its message is safe to show to users.
@@ -58,12 +68,15 @@ const (
 
 // Service implements the auth use cases.
 type Service struct {
-	store Store
-	now   func() time.Time
+	store    Store
+	teardown UserTeardown
+	now      func() time.Time
 }
 
-func NewService(store Store) *Service {
-	return &Service{store: store, now: time.Now}
+// NewService creates the Service. teardown may be nil when Users own nothing
+// (as in some tests).
+func NewService(store Store, teardown UserTeardown) *Service {
+	return &Service{store: store, teardown: teardown, now: time.Now}
 }
 
 // Register creates a regular User. It doesn't log them in; call NewSession.
@@ -128,6 +141,28 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, error) 
 // Logout ends the session. Unknown tokens are not an error.
 func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.store.DeleteSession(ctx, hashToken(token))
+}
+
+// DeleteUser deletes the User and everything they own (Projects, Deployments
+// and their containers) after checking their password. The Admin can't be
+// deleted: Oblak would re-create it on the next start anyway.
+func (s *Service) DeleteUser(ctx context.Context, user User, password string) error {
+	if user.IsAdmin {
+		return ErrAdminUndeletable
+	}
+	_, hash, err := s.store.UserByEmail(ctx, user.Email)
+	if err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+		return ErrWrongPassword
+	}
+	if s.teardown != nil {
+		if err := s.teardown.TeardownUser(ctx, user.ID); err != nil {
+			return err
+		}
+	}
+	return s.store.DeleteUser(ctx, user.ID)
 }
 
 // EnsureAdmin creates the Admin if no User with that email exists yet.

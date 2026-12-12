@@ -67,6 +67,11 @@ func (s *Store) AllDeployments(ctx context.Context) ([]deployments.Deployment, e
 	return s.queryDeployments(ctx, `SELECT `+deploymentColumns+` FROM deployments ORDER BY id`)
 }
 
+func (s *Store) DeploymentsByUser(ctx context.Context, userID int64) ([]deployments.Deployment, error) {
+	return s.queryDeployments(ctx, `SELECT `+deploymentColumns+` FROM deployments
+		WHERE project_id IN (SELECT id FROM projects WHERE user_id = ?) ORDER BY id`, userID)
+}
+
 func (s *Store) UpdateStatus(ctx context.Context, id int64, status deployments.Status, errMsg string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE deployments SET status = ?, error = ? WHERE id = ?`, status, errMsg, id)
 	return err

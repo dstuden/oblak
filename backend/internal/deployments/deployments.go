@@ -68,6 +68,8 @@ type Store interface {
 	// DeploymentsByProject returns the Project's Deployments, oldest first.
 	DeploymentsByProject(ctx context.Context, projectID int64) ([]Deployment, error)
 	AllDeployments(ctx context.Context) ([]Deployment, error)
+	// DeploymentsByUser returns every Deployment in the User's Projects.
+	DeploymentsByUser(ctx context.Context, userID int64) ([]Deployment, error)
 	UpdateStatus(ctx context.Context, id int64, status Status, errMsg string) error
 	DeleteDeployment(ctx context.Context, id int64) error
 	UsedHostPorts(ctx context.Context) ([]int, error)
@@ -154,6 +156,34 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id int64) (Deploymen
 		return Deployment{}, err
 	}
 	return d, nil
+}
+
+// Usage summarises a User's Deployments.
+type Usage struct {
+	Deployments int
+	Running     int
+	// MonthlyCostEURCents is the sum of the Plan prices of running Deployments.
+	// Display only: no money moves.
+	MonthlyCostEURCents int
+}
+
+// UsageFor returns the actor's own usage.
+func (s *Service) UsageFor(ctx context.Context, actor auth.User) (Usage, error) {
+	list, err := s.store.DeploymentsByUser(ctx, actor.ID)
+	if err != nil {
+		return Usage{}, err
+	}
+	u := Usage{Deployments: len(list)}
+	for _, d := range list {
+		if d.Status != StatusRunning {
+			continue
+		}
+		u.Running++
+		if p, ok := plans.ByID(d.PlanID); ok {
+			u.MonthlyCostEURCents += p.PriceEURCents
+		}
+	}
+	return u, nil
 }
 
 // checkProject returns projects.ErrNotFound unless the actor may see the Project.

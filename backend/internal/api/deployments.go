@@ -73,7 +73,7 @@ func toDeploymentsJSON(list []deployments.Deployment) []deploymentJSON {
 	return out
 }
 
-func (s *server) listPlans(w http.ResponseWriter, r *http.Request, _ auth.User) {
+func (s *server) listPlans(w http.ResponseWriter, r *http.Request) {
 	all := plans.All()
 	out := make([]planJSON, len(all))
 	for i, p := range all {

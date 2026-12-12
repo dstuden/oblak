@@ -40,7 +40,11 @@ func NewHandler(deps Deps) http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}", s.requireUser(s.getProject))
 	mux.HandleFunc("DELETE /api/projects/{id}", s.requireUser(s.deleteProject))
 
-	mux.HandleFunc("GET /api/plans", s.requireUser(s.listPlans))
+	mux.HandleFunc("GET /api/users/me", s.requireUser(s.getMyProfile))
+	mux.HandleFunc("DELETE /api/users/me", s.requireUser(s.deleteMe))
+
+	// Public: the pricing page shows Plans to visitors who aren't logged in.
+	mux.HandleFunc("GET /api/plans", s.listPlans)
 	mux.HandleFunc("POST /api/projects/{id}/deployments", s.requireUser(s.createDeployment))
 	mux.HandleFunc("GET /api/deployments/{id}", s.requireUser(s.getDeployment))
 	mux.HandleFunc("POST /api/deployments/{id}/start", s.requireUser(s.deploymentActionHandler(s.Deployments.Start)))

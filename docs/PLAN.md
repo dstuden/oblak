@@ -90,7 +90,9 @@ type Runtime interface {
 - **Host port**: the lowest free port in 20000–20999 that no Deployment in the database uses. If the bind fails at runtime, the status becomes `failed`.
 - **Delete Project**: `projects.Service` calls its `Teardown` hook (implemented by `deployments.Service`) to remove every Deployment's containers, then deletes the rows. 409 if a Deployment is mid-deploy. The UI confirms with a list of what will be removed.
 - **Ownership**: every query is scoped to the current User; an Admin bypasses the scope.
-- **Monthly cost**: the sum of the Plan prices of the User's `running` Deployments.
+- **Monthly cost**: the sum of the Plan prices of the User's `running` Deployments. Shown on the profile page.
+- **Delete User**: `auth.Service` checks the password, calls its `UserTeardown` hook (`projects.Service`), which deletes each Project through the same teardown as a normal Project delete. The Admin can't be deleted.
+- **UI routes**: public `/` (landing), `/pricing`, `/docs` (viewable logged in or out); `/login`, `/register`; logged in: `/projects`, `/projects/:id`, `/projects/:id/deployments/new`, `/deployments/:id`, `/profile`.
 
 ## API (JSON, all under `/api`)
 
@@ -99,8 +101,10 @@ type Runtime interface {
 | POST | `/auth/register` | `{email, password}` |
 | POST | `/auth/login` | sets session cookie |
 | POST | `/auth/logout` | |
-| GET  | `/auth/me` | `{id, email, isAdmin}` |
-| GET  | `/plans` | hardcoded list |
+| GET  | `/auth/me` | `{id, email, isAdmin, createdAt}` |
+| GET  | `/users/me` | the User + `usage: {projects, deployments, running, monthlyCostEurCents}` |
+| DELETE | `/users/me` | `{password}`; deletes the User, their Projects and Deployments (containers too). 403 wrong password / Admin |
+| GET  | `/plans` | hardcoded list; **public** (the pricing page shows it to visitors) |
 | GET  | `/projects` | own projects (+ monthly cost) |
 | POST | `/projects` | `{name}` |
 | GET  | `/projects/{id}` | project + its deployments |

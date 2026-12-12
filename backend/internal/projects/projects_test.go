@@ -27,7 +27,7 @@ func newFixture(t *testing.T) fixture {
 	}
 	t.Cleanup(func() { st.Close() })
 
-	authSvc := auth.NewService(st)
+	authSvc := auth.NewService(st, nil)
 	ana, err := authSvc.Register(ctx, "ana@example.com", "geslo1234")
 	if err != nil {
 		t.Fatal(err)
@@ -117,5 +117,28 @@ func TestAccessRules(t *testing.T) {
 	}
 	if _, err := f.svc.Get(ctx, f.ana, p.ID); !errors.Is(err, projects.ErrNotFound) {
 		t.Errorf("after delete: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestTeardownUserDeletesOnlyTheirProjects(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	for _, name := range []string{"Blog", "Trgovina"} {
+		if _, err := f.svc.Create(ctx, f.ana, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.svc.Create(ctx, f.bojan, "Blog"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := f.svc.TeardownUser(ctx, f.ana.ID); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := f.svc.List(ctx, f.ana); len(list) != 0 {
+		t.Errorf("ana still has %d projects", len(list))
+	}
+	if list, _ := f.svc.List(ctx, f.bojan); len(list) != 1 {
+		t.Errorf("bojan has %d projects, want 1 (untouched)", len(list))
 	}
 }

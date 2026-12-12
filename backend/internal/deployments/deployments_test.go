@@ -35,7 +35,7 @@ func newFixture(t *testing.T) fixture {
 	}
 	t.Cleanup(func() { st.Close() })
 
-	authSvc := auth.NewService(st)
+	authSvc := auth.NewService(st, nil)
 	ana, err := authSvc.Register(ctx, "ana@example.com", "geslo1234")
 	if err != nil {
 		t.Fatal(err)
@@ -365,5 +365,55 @@ func TestCloseCancelsDeployAndRestartRecovers(t *testing.T) {
 	}
 	if got, _ := f.st.DeploymentByID(ctx, d.ID); got.Status != deployments.StatusFailed {
 		t.Fatalf("after recover = %q, want failed", got.Status)
+	}
+}
+
+func TestUsageCountsOnlyRunningInCost(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+
+	web := nginx("web") // mini, 5 €
+	f.create(t, web)
+	api := nginx("api")
+	api.PlanID = "pro" // 20 €
+	f.create(t, api)
+	stopped := nginx("stopped")
+	stopped.PlanID = "standard" // 10 €, but stopped: not counted
+	d := f.create(t, stopped)
+	if _, err := f.svc.Stop(ctx, f.ana, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	broken := nginx("broken")
+	broken.Source.Image = "fail/me" // failed: not counted
+	f.create(t, broken)
+
+	u, err := f.svc.UsageFor(ctx, f.ana)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := deployments.Usage{Deployments: 4, Running: 2, MonthlyCostEURCents: 2500}
+	if u != want {
+		t.Fatalf("usage = %+v, want %+v", u, want)
+	}
+
+	if u, _ := f.svc.UsageFor(ctx, f.bojan); u != (deployments.Usage{}) {
+		t.Fatalf("bojan's usage = %+v, want zero", u)
+	}
+}
+
+func TestDeleteUserTearsDownEverything(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	d := f.create(t, nginx("web"))
+
+	authSvc := auth.NewService(f.st, f.projects)
+	if err := authSvc.DeleteUser(ctx, f.ana, "geslo1234"); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := f.rt.State(ctx, d.ID); state != runtime.StateMissing {
+		t.Errorf("container still in runtime: %q", state)
+	}
+	if _, err := f.st.DeploymentByID(ctx, d.ID); !errors.Is(err, deployments.ErrNotFound) {
+		t.Errorf("deployment still in database: %v", err)
 	}
 }

@@ -100,12 +100,31 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id int64) (Project, 
 	return p, nil
 }
 
+// TeardownUser deletes every Project the User owns, tearing down their
+// Deployments first. Called by auth.Service before it deletes the User.
+func (s *Service) TeardownUser(ctx context.Context, userID int64) error {
+	list, err := s.store.ProjectsByUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	for _, p := range list {
+		if err := s.deleteProject(ctx, p.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Delete tears down everything inside the Project (its Deployments, including
 // their containers) and then removes the Project itself.
 func (s *Service) Delete(ctx context.Context, actor auth.User, id int64) error {
 	if _, err := s.Get(ctx, actor, id); err != nil {
 		return err
 	}
+	return s.deleteProject(ctx, id)
+}
+
+func (s *Service) deleteProject(ctx context.Context, id int64) error {
 	if s.teardown != nil {
 		if err := s.teardown.TeardownProject(ctx, id); err != nil {
 			return err

@@ -38,16 +38,21 @@ _Avoid_: State, health
 A named, fixed-price size tier (e.g. "Mini, 5 €/month") chosen for each Deployment. It is shown only for display; no money moves.
 _Avoid_: Tier, package, SKU, subscription
 
+**Monthly cost**:
+The estimated sum of the Plan prices of a User's running Deployments. Stopped and failed Deployments don't count. Display only.
+_Avoid_: Bill, invoice, spend
+
 ## Slovenian UI terms
 
 The UI is in Slovenian. Always use these translations:
 
 | Term | In the UI |
 |---|---|
-| User | uporabnik |
+| User | uporabnik; a User's account is a **uporabniški račun**, never a bare "račun" (which also means invoice) |
 | Admin | skrbnik |
 | Project | projekt |
 | Deployment | namestitev |
 | Source | vir: **slika** (Image) or **Compose datoteka** (Compose file) |
 | Status | stanje: **v pripravi** (pending), **deluje** (running), **ustavljena** (stopped), **napaka** (failed) |
 | Plan | paket |
+| Monthly cost | ocenjen mesečni strošek |

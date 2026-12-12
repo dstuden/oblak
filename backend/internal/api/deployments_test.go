@@ -107,3 +107,11 @@ func TestDeploymentLifecycle(t *testing.T) {
 		t.Fatalf("get after delete = %d, want 404", code)
 	}
 }
+
+func TestPlansArePublic(t *testing.T) {
+	srv := newTestServer(t)
+	var plans []planJSON
+	if code := do(t, newClient(t), "GET", srv.URL+"/api/plans", nil, &plans); code != 200 || len(plans) != 3 {
+		t.Fatalf("anonymous plans = %d %+v", code, plans)
+	}
+}

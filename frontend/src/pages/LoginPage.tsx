@@ -8,7 +8,7 @@ export function LoginPage() {
   const me = useMe();
   const login = useLogin();
   const navigate = useNavigate();
-  const from = (useLocation().state as { from?: string } | null)?.from ?? '/';
+  const from = (useLocation().state as { from?: string } | null)?.from ?? '/projects';
 
   if (me.data) return <Navigate to={from} replace />;
 

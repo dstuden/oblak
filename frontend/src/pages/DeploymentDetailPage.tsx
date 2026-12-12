@@ -40,7 +40,7 @@ export function DeploymentDetailPage() {
     return (
       <Alert color="red" title={notFound ? 'Namestitev ne obstaja' : 'Napaka'}>
         {notFound ? 'Ta namestitev ne obstaja ali do nje nimate dostopa.' : 'Namestitve ni bilo mogoče naložiti.'}{' '}
-        <Anchor component={Link} to="/" inherit>
+        <Anchor component={Link} to="/projects" inherit>
           Nazaj na projekte
         </Anchor>
       </Alert>
@@ -64,7 +64,7 @@ function DeploymentView({ d }: { d: Deployment }) {
   return (
     <Stack>
       <Breadcrumbs>
-        <Anchor component={Link} to="/">
+        <Anchor component={Link} to="/projects">
           Projekti
         </Anchor>
         <Anchor component={Link} to={`/projects/${d.projectId}`}>

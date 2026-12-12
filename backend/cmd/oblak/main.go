@@ -47,11 +47,6 @@ func run() error {
 	}
 	defer st.Close()
 
-	authSvc := auth.NewService(st)
-	if err := seedAdmin(ctx, authSvc, cfg); err != nil {
-		return err
-	}
-
 	rt, closeRuntime := newRuntime(ctx, cfg)
 	defer closeRuntime()
 	deploySvc := deployments.NewService(st, st, rt)
@@ -61,11 +56,18 @@ func run() error {
 	}
 	go deploySvc.RunStatusSync(ctx, statusSyncInterval)
 
+	// Deleting a User tears down their Projects, which tear down their Deployments.
+	projSvc := projects.NewService(st, deploySvc)
+	authSvc := auth.NewService(st, projSvc)
+	if err := seedAdmin(ctx, authSvc, cfg); err != nil {
+		return err
+	}
+
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api.NewHandler(api.Deps{
 		Runtime:     rt.Name(),
 		Auth:        authSvc,
-		Projects:    projects.NewService(st, deploySvc),
+		Projects:    projSvc,
 		Deployments: deploySvc,
 	}))
 	mux.Handle("/", web.Handler())

@@ -32,10 +32,11 @@ func newTestServer(t *testing.T) *httptest.Server {
 	deploySvc := deployments.NewService(st, st, rt)
 	t.Cleanup(deploySvc.Wait)
 
+	projSvc := projects.NewService(st, deploySvc)
 	srv := httptest.NewServer(NewHandler(Deps{
 		Runtime:     rt.Name(),
-		Auth:        auth.NewService(st),
-		Projects:    projects.NewService(st, deploySvc),
+		Auth:        auth.NewService(st, projSvc),
+		Projects:    projSvc,
 		Deployments: deploySvc,
 	}))
 	t.Cleanup(srv.Close)

@@ -54,6 +54,11 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 	return err
 }
 
+func (s *Store) DeleteUser(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
+	return err
+}
+
 // scanUser reads id, email, is_admin, created_at, then any extra columns into extra.
 func scanUser(row *sql.Row, extra ...any) (auth.User, error) {
 	var (

@@ -11,13 +11,14 @@ import (
 const sessionCookie = "oblak_session"
 
 type userJSON struct {
-	ID      int64  `json:"id"`
-	Email   string `json:"email"`
-	IsAdmin bool   `json:"isAdmin"`
+	ID        int64     `json:"id"`
+	Email     string    `json:"email"`
+	IsAdmin   bool      `json:"isAdmin"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 func toUserJSON(u auth.User) userJSON {
-	return userJSON{ID: u.ID, Email: u.Email, IsAdmin: u.IsAdmin}
+	return userJSON{ID: u.ID, Email: u.Email, IsAdmin: u.IsAdmin, CreatedAt: u.CreatedAt}
 }
 
 type credentials struct {

@@ -17,7 +17,7 @@ export function ProjectDetailPage() {
     return (
       <Alert color="red" title={notFound ? 'Projekt ne obstaja' : 'Napaka'}>
         {notFound ? 'Ta projekt ne obstaja ali do njega nimate dostopa.' : 'Projekta ni bilo mogoče naložiti.'}{' '}
-        <Anchor component={Link} to="/" inherit>
+        <Anchor component={Link} to="/projects" inherit>
           Nazaj na projekte
         </Anchor>
       </Alert>
@@ -35,7 +35,7 @@ function ProjectView({ p }: { p: ProjectDetail }) {
   return (
     <Stack>
       <Breadcrumbs>
-        <Anchor component={Link} to="/">
+        <Anchor component={Link} to="/projects">
           Projekti
         </Anchor>
         <Text>{p.name}</Text>
@@ -141,7 +141,7 @@ function ProjectView({ p }: { p: ProjectDetail }) {
             <Button
               color="red"
               loading={remove.isPending}
-              onClick={() => remove.mutate(p.id, { onSuccess: () => navigate('/', { replace: true }) })}
+              onClick={() => remove.mutate(p.id, { onSuccess: () => navigate('/projects', { replace: true }) })}
             >
               Izbriši
             </Button>
