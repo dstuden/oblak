@@ -107,6 +107,13 @@ func TestImageLifecycle(t *testing.T) {
 	if hc.NanoCPUs != 500_000_000 || hc.Memory != 256<<20 {
 		t.Errorf("limits = %d nanoCPUs, %d bytes; want 0.5 CPU, 256 MB", hc.NanoCPUs, hc.Memory)
 	}
+	for _, bindings := range hc.PortBindings {
+		for _, b := range bindings {
+			if b.HostIP != publishIP {
+				t.Errorf("port published on %v, want %v only", b.HostIP, publishIP)
+			}
+		}
+	}
 	if !contains(inspect.Container.Config.Env, "OBLAK_TEST=1") {
 		t.Errorf("env %v missing OBLAK_TEST=1", inspect.Container.Config.Env)
 	}

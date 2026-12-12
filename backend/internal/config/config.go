@@ -15,6 +15,9 @@ const (
 )
 
 // Config holds every setting Oblak reads at startup.
+//
+// Oblak is local-only (ADR-0004): the default address listens on loopback, and
+// Deployments are published on loopback regardless of configuration.
 type Config struct {
 	Addr          string
 	DBPath        string
@@ -31,7 +34,7 @@ const (
 // Load reads the configuration from the environment, applying defaults.
 func Load() (Config, error) {
 	cfg := Config{
-		Addr:          env("OBLAK_ADDR", ":8080"),
+		Addr:          env("OBLAK_ADDR", "127.0.0.1:8080"),
 		DBPath:        env("OBLAK_DB", "oblak.db"),
 		Runtime:       Runtime(env("OBLAK_RUNTIME", string(RuntimeDocker))),
 		AdminEmail:    env("OBLAK_ADMIN_EMAIL", defaultAdminEmail),

@@ -5,6 +5,8 @@
 // up by that label, never by name (ADR-0002). Names (oblak-<id>) exist only so
 // humans can recognise Oblak's containers in `docker ps`.
 //
+// Ports are published on 127.0.0.1 only (ADR-0004).
+//
 // Containers have no restart policy: if one dies, it stays dead, and the
 // status sync reports the Deployment as failed. That's what the User should see.
 package docker
@@ -14,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strconv"
 	"time"
 
@@ -25,6 +28,11 @@ import (
 
 	"oblak/internal/runtime"
 )
+
+// publishIP is where Deployments' ports are published: loopback only (ADR-0004).
+// Docker writes its own iptables rules, so a host firewall would NOT protect
+// ports published on all interfaces.
+var publishIP = netip.MustParseAddr("127.0.0.1")
 
 const (
 	labelDeployment = "oblak.deployment"
@@ -86,7 +94,7 @@ func (r *Runtime) Deploy(ctx context.Context, spec runtime.Spec) error {
 			Labels:       map[string]string{labelDeployment: id, labelManaged: "true"},
 		},
 		HostConfig: &container.HostConfig{
-			PortBindings: network.PortMap{port: {{HostPort: strconv.Itoa(spec.HostPort)}}},
+			PortBindings: network.PortMap{port: {{HostIP: publishIP, HostPort: strconv.Itoa(spec.HostPort)}}},
 			Resources: container.Resources{
 				NanoCPUs: int64(spec.CPUs * 1e9),
 				Memory:   int64(spec.MemoryMB) << 20,

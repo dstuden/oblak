@@ -76,7 +76,7 @@ type Runtime interface {
 - A Runtime reports only whether something is running. The domain decides `stopped` vs `failed`, because it knows whether the User asked for the stop.
 - Every container gets the label `oblak.deployment=<id>`; compose projects are named `oblak-<id>`.
 - Image Deployments get CPU/memory limits from their Plan; Compose Deployments don't (display only).
-- DockerRuntime uses the official SDK (`github.com/moby/moby/client`). It **pulls an image only if it's missing** (offline demos, no rate limits; `:latest` doesn't auto-update), sets **no restart policy** (a dead container stays dead so the status sync reports `failed`), and publishes the host port on all interfaces.
+- DockerRuntime uses the official SDK (`github.com/moby/moby/client`). It **pulls an image only if it's missing** (offline demos, no rate limits; `:latest` doesn't auto-update), sets **no restart policy** (a dead container stays dead so the status sync reports `failed`), and publishes the host port on **127.0.0.1 only** (ADR-0004).
 - The backend selects the Runtime with `OBLAK_RUNTIME=fake|docker` (default `docker`; if Docker can't be reached, log a warning and use `fake`).
 - FakeRuntime demo trick: an image whose name contains `fail` fails to deploy.
 
@@ -116,7 +116,7 @@ Errors: `{ "error": "message" }` with an appropriate status code.
 
 ## Config (env vars)
 
-`OBLAK_ADDR` (`:8080`), `OBLAK_DB` (`oblak.db`), `OBLAK_RUNTIME` (`docker`), `OBLAK_ADMIN_EMAIL` / `OBLAK_ADMIN_PASSWORD` (default `admin@oblak.local` / `admin`, logged as a warning).
+`OBLAK_ADDR` (`127.0.0.1:8080`), `OBLAK_DB` (`oblak.db`), `OBLAK_RUNTIME` (`docker`), `OBLAK_ADMIN_EMAIL` / `OBLAK_ADMIN_PASSWORD` (default `admin@oblak.local` / `admin`, logged as a warning).
 
 ## Build order (milestones)
 
@@ -129,7 +129,7 @@ Each milestone ends in something runnable.
    - **4a. Backend**: Plans, Runtime interface, FakeRuntime, domain service (create/actions/logs/status sync/teardown), store, API.
    - **4b. UI**: Deployment list on the Project page, New Deployment form (Image tab), Deployment detail with polling, logs and actions. *The whole product is now demoable end to end.*
 5. **DockerRuntime (Image)**: Docker SDK, labels, port mapping, Plan limits, status sync loop, opt-in integration test (`go test -tags docker`).
-6. **Compose Sources**: `docker compose -p oblak-<id>` up/stop/down/ps/logs, Compose tab in the form (textarea).
+6. **Compose Sources**: `docker compose -p oblak-<id>` up/stop/down/ps/logs, Compose tab in the form (textarea). Reject keys that escape the container (`privileged`, host network/pid/ipc, `cap_add`, `devices`, `security_opt`, host-path volumes) and force published ports onto `127.0.0.1` (ADR-0004).
 7. **Admin + cost**: monthly cost on dashboard, Admin overview page.
 8. **Polish & docs**: Slovenian copy pass, empty/error states, README with run instructions + architecture diagram, "coming soon" cards for VMs/Kubernetes.
 

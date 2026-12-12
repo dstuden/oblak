@@ -67,7 +67,7 @@ make build    # builds the frontend, embeds it, produces ./oblak
 
 | Variable | Default | Description |
 |---|---|---|
-| `OBLAK_ADDR` | `:8080` | HTTP listen address |
+| `OBLAK_ADDR` | `127.0.0.1:8080` | HTTP listen address (local only, see below) |
 | `OBLAK_DB` | `oblak.db` | SQLite file path |
 | `OBLAK_RUNTIME` | `docker` | `docker` or `fake` (falls back to `fake` if Docker is unreachable) |
 | `OBLAK_ADMIN_EMAIL` | `admin@oblak.local` | Admin seeded on first start |
@@ -79,7 +79,7 @@ make build    # builds the frontend, embeds it, produces ./oblak
 - **No Docker?** Run `OBLAK_RUNTIME=fake ./oblak`. Everything works, but nothing really runs, and the header shows a "testni način" badge. Oblak also falls back to this automatically when Docker isn't reachable.
 - **Showing a failure:** an image that doesn't exist (e.g. `oblak-test/nope:1`) fails with Docker's error message. In fake mode, any image name containing `fail` does the same.
 - **Showing crash detection:** `docker kill oblak-<id>` and, within about 10 s, the Deployment turns to "napaka".
-- Deployments are published on ports 20000–20999 on all network interfaces, so they're also reachable from other machines on the same network. Containers are named `oblak-<id>` and labelled `oblak.deployment=<id>`.
+- **Everything is local-only.** The panel and Deployments (ports 20000–20999) listen on `127.0.0.1`, so nothing is reachable from other machines, even on shared Wi-Fi ([ADR-0004](docs/adr/0004-local-only.md)). Containers are named `oblak-<id>` and labelled `oblak.deployment=<id>`.
 
 ## Repository layout
 

@@ -8,7 +8,9 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:8080',
+      // 127.0.0.1, not localhost: Node may resolve localhost to ::1, and the
+      // backend listens on IPv4 loopback only.
+      '/api': 'http://127.0.0.1:8080',
     },
   },
   build: {
