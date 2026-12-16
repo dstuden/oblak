@@ -1,5 +1,6 @@
 // Formatting helpers: all user-facing dates and money use Slovenian conventions.
 import type { Deployment, Plan } from './api/deployments';
+import type { HostPlan } from './api/hosts';
 
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('sl-SI', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -15,6 +16,11 @@ export function formatPlanSpecs(p: Plan): string {
   const cpu = p.cpus.toLocaleString('sl-SI');
   const mem = p.memoryMb >= 1024 ? `${p.memoryMb / 1024} GB` : `${p.memoryMb} MB`;
   return `${cpu} CPU · ${mem} RAM`;
+}
+
+export function formatHostPlanSpecs(p: HostPlan): string {
+  const mem = p.memoryMb >= 1024 ? `${p.memoryMb / 1024} GB` : `${p.memoryMb} MB`;
+  return `${p.cores} vCPU · ${mem} RAM · ${p.diskGb} GB diska`;
 }
 
 /** The address a running Image Deployment is reachable at, on the host serving Oblak. */

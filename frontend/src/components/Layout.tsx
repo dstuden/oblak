@@ -4,7 +4,7 @@ import { useLogout, useMe } from '../api/auth';
 import { useHealth } from '../api/health';
 import { Logo } from './Logo';
 
-/** Header for the logged-in app (Projects, Deployments, Profile). */
+/** Header for the logged-in app (Projects, Deployments, Docker hosts, Profile). */
 export function Layout() {
   const { data: user } = useMe();
   const health = useHealth();
@@ -19,6 +19,9 @@ export function Layout() {
             <Logo to="/projects" />
             <Button component={Link} to="/projects" variant="subtle" size="compact-md">
               Projekti
+            </Button>
+            <Button component={Link} to="/hosts" variant="subtle" size="compact-md">
+              Docker strežniki
             </Button>
             {health.data?.runtime === 'fake' && (
               <Badge color="yellow" variant="light" title="Namestitve se ne zaganjajo zares (OBLAK_RUNTIME=fake)">

@@ -43,9 +43,23 @@ type Store interface {
 }
 
 // UserTeardown removes everything a User owns before the User is deleted.
-// projects.Service implements it.
+// projects.Service and hosts.Service implement it.
 type UserTeardown interface {
 	TeardownUser(ctx context.Context, userID int64) error
+}
+
+// Teardowns runs several UserTeardowns in order and stops at the first error.
+// Put the ones that can refuse (e.g. a busy Docker host) first, so a refusal
+// comes before anything has been removed.
+type Teardowns []UserTeardown
+
+func (t Teardowns) TeardownUser(ctx context.Context, userID int64) error {
+	for _, td := range t {
+		if err := td.TeardownUser(ctx, userID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 var (

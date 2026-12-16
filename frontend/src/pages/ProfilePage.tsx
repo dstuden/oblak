@@ -35,14 +35,15 @@ function ProfileView({ p }: { p: Profile }) {
         </SimpleGrid>
       </Card>
 
-      <SimpleGrid cols={{ base: 2, sm: 4 }}>
+      <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }}>
         <Stat label="Projekti" value={p.usage.projects} />
         <Stat label="Namestitve" value={p.usage.deployments} />
         <Stat label="Delujoče" value={p.usage.running} />
+        <Stat label="Docker strežniki" value={p.usage.hosts} hint={`Delujoči: ${p.usage.runningHosts}`} />
         <Stat
           label="Ocenjen mesečni strošek"
           value={formatPrice(p.usage.monthlyCostEurCents)}
-          hint="Seštevek paketov delujočih namestitev"
+          hint="Seštevek paketov delujočih namestitev in strežnikov"
         />
       </SimpleGrid>
 
@@ -53,7 +54,7 @@ function ProfileView({ p }: { p: Profile }) {
             <Text size="sm" c="dimmed">
               {p.isAdmin
                 ? 'Skrbniškega računa ni mogoče izbrisati.'
-                : 'Trajno izbriše vaš uporabniški račun ter vse projekte in namestitve.'}
+                : 'Trajno izbriše vaš uporabniški račun ter vse projekte, namestitve in Docker strežnike.'}
             </Text>
           </div>
           <Button color="red" variant="light" disabled={p.isAdmin} onClick={open}>
@@ -90,10 +91,10 @@ function DeleteUserModal({ opened, onClose, p }: { opened: boolean; onClose: () 
           <Text>
             Uporabniški račun <b>{p.email}</b> bo trajno izbrisan. Tega dejanja ni mogoče razveljaviti.
           </Text>
-          {(p.usage.projects > 0 || p.usage.deployments > 0) && (
+          {(p.usage.projects > 0 || p.usage.deployments > 0 || p.usage.hosts > 0) && (
             <Alert color="red" variant="light">
-              Izbrisani bodo tudi vsi vaši projekti ({p.usage.projects}) in namestitve ({p.usage.deployments}).
-              Delujoče namestitve bodo ustavljene.
+              Izbrisani bodo tudi vsi vaši projekti ({p.usage.projects}), namestitve ({p.usage.deployments}) in Docker
+              strežniki ({p.usage.hosts}) z vsemi podatki na njih. Delujoče namestitve bodo ustavljene.
             </Alert>
           )}
           {remove.error && <Alert color="red">{deleteErrorMessage(remove.error)}</Alert>}
@@ -120,7 +121,7 @@ function DeleteUserModal({ opened, onClose, p }: { opened: boolean; onClose: () 
 
 function deleteErrorMessage(err: Error) {
   if (isApiError(err, 403)) return 'Napačno geslo.';
-  if (isApiError(err, 409)) return 'Ena od namestitev se še pripravlja. Poskusite čez trenutek.';
+  if (isApiError(err, 409)) return 'Ena od namestitev ali Docker strežnikov se še pripravlja. Poskusite čez trenutek.';
   return 'Brisanje ni uspelo.';
 }
 

@@ -1,0 +1,17 @@
+# Add this file to compose.yaml to run Deployments as real containers:
+#   docker compose -f compose.yaml -f compose.docker.yaml up --build
+#
+# Oblak gets your Docker's socket and creates each Deployment as a sibling
+# container (named oblak-<id>) next to its own, not inside it. Their ports are
+# published by the Docker engine on 127.0.0.1, so http://localhost:2000x works
+# on your machine as before. Docker Desktop, OrbStack and Colima all accept
+# this socket path, because it is resolved inside their Linux VM.
+#
+# If the header shows the "testni način" badge, Oblak couldn't reach the socket
+# and fell back to fake mode; `docker compose logs oblak` says why.
+services:
+  oblak:
+    environment:
+      OBLAK_RUNTIME: docker
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

@@ -4,6 +4,8 @@ import { PublicLayout } from './components/PublicLayout';
 import { RequireAuth } from './components/RequireAuth';
 import { DeploymentDetailPage } from './pages/DeploymentDetailPage';
 import { DocsPage } from './pages/DocsPage';
+import { HostDetailPage } from './pages/HostDetailPage';
+import { HostsPage } from './pages/HostsPage';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { NewDeploymentPage } from './pages/NewDeploymentPage';
@@ -34,6 +36,8 @@ export function App() {
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
             <Route path="/projects/:id/deployments/new" element={<NewDeploymentPage />} />
             <Route path="/deployments/:id" element={<DeploymentDetailPage />} />
+            <Route path="/hosts" element={<HostsPage />} />
+            <Route path="/hosts/:id" element={<HostDetailPage />} />
             <Route path="/profile" element={<ProfilePage />} />
           </Route>
         </Route>

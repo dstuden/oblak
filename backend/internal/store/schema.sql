@@ -42,3 +42,19 @@ CREATE TABLE IF NOT EXISTS deployments (
     created_at     INTEGER NOT NULL,
     UNIQUE (project_id, name)
 );
+
+-- Docker hosts: one User's dedicated VMs (ADR-0006). vmid is NULL until
+-- provisioning takes a Proxmox VM id. agent_token is plain text for now.
+CREATE TABLE IF NOT EXISTS hosts (
+    id          INTEGER PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name        TEXT    NOT NULL,
+    plan_id     TEXT    NOT NULL,
+    status      TEXT    NOT NULL CHECK (status IN ('provisioning', 'running', 'stopped', 'failed', 'deleting')),
+    error       TEXT    NOT NULL DEFAULT '',
+    vmid        INTEGER UNIQUE,
+    ip          TEXT    NOT NULL DEFAULT '',
+    agent_token TEXT    NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL,
+    UNIQUE (user_id, name)
+);
