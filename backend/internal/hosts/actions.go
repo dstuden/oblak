@@ -53,13 +53,24 @@ func (s *Service) Reboot(ctx context.Context, actor auth.User, id int64) (Host, 
 // Delete marks the Docker host as deleting and removes its VM in the
 // background; the Docker host disappears once that's done. If removing the VM
 // fails, the Docker host becomes failed and Delete can be tried again.
+//
+// A Docker host that Deployments still run on is refused with
+// ErrHasDeployments: removing them along with the VM would surprise the User.
 func (s *Service) Delete(ctx context.Context, actor auth.User, id int64) (Host, error) {
 	return s.act(ctx, actor, id, func(ctx context.Context, h Host) (Host, bool, error) {
+		n, err := s.store.CountDeploymentsOnHost(ctx, h.ID)
+		if err != nil {
+			return h, true, err
+		}
+		if n > 0 {
+			return h, true, ErrHasDeployments
+		}
 		return s.startDelete(h), false, nil
 	})
 }
 
-// TeardownUser deletes every Docker host the User owns, VMs included. Called
+// TeardownUser deletes every Docker host the User owns, VMs included, even
+// ones with Deployments: the User's Projects and Deployments go too. Called
 // before the User is deleted. Fails with ErrBusy, before changing anything, if
 // a Docker host is busy (e.g. still provisioning).
 //

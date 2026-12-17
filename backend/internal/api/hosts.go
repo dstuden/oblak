@@ -129,6 +129,20 @@ func (s *server) deleteHost(w http.ResponseWriter, r *http.Request, user auth.Us
 	writeJSON(w, http.StatusAccepted, toHostJSON(h))
 }
 
+// listHostDeployments lists the Deployments on a Docker host, for its page.
+func (s *server) listHostDeployments(w http.ResponseWriter, r *http.Request, user auth.User) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	list, err := s.Deployments.ListOnHost(r.Context(), user, id)
+	if err != nil {
+		writeHostError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toDeploymentsJSON(list))
+}
+
 func writeHostError(w http.ResponseWriter, r *http.Request, err error) {
 	var verr *hosts.ValidationError
 	switch {
@@ -136,7 +150,7 @@ func writeHostError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, verr.Msg)
 	case errors.Is(err, hosts.ErrNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, hosts.ErrNameTaken), errors.Is(err, hosts.ErrBusy):
+	case errors.Is(err, hosts.ErrNameTaken), errors.Is(err, hosts.ErrBusy), errors.Is(err, hosts.ErrHasDeployments):
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, hosts.ErrActionFailed):
 		writeError(w, http.StatusBadGateway, err.Error())

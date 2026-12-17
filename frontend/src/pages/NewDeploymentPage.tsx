@@ -1,11 +1,18 @@
 import { Alert, Anchor, Breadcrumbs, Button, Card, Group, NumberInput, Stack, Tabs, Text, TextInput, Title } from '@mantine/core';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { isApiError } from '../api/client';
 import { useCreateDeployment } from '../api/deployments';
+import { canTakeDeployments, useHosts } from '../api/hosts';
 import { useProject } from '../api/projects';
 import { ENV_KEY_PATTERN, EnvEditor, type EnvRow } from '../components/EnvEditor';
-import { PlanPicker } from '../components/PlanPicker';
+import {
+  HostChoice,
+  isHostChoiceComplete,
+  newHostChoice,
+  toTarget,
+  type HostChoiceValue,
+} from '../components/HostChoice';
 import { monoInput } from '../styles';
 
 export function NewDeploymentPage() {
@@ -15,7 +22,7 @@ export function NewDeploymentPage() {
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
-  const [planId, setPlanId] = useState('mini');
+  const [host, setHost] = useState<HostChoiceValue | null>(null);
   const [image, setImage] = useState('');
   const [containerPort, setContainerPort] = useState<number | string>(80);
   const [env, setEnv] = useState<EnvRow[]>([]);
@@ -23,14 +30,24 @@ export function NewDeploymentPage() {
   const filledEnv = env.filter((r) => r.key !== '' || r.value !== '');
   const envValid = filledEnv.every((r) => ENV_KEY_PATTERN.test(r.key));
   const portValid = typeof containerPort === 'number' && containerPort >= 1 && containerPort <= 65535;
-  const canSubmit = name.trim() !== '' && image.trim() !== '' && portValid && envValid;
+  const canSubmit =
+    name.trim() !== '' && image.trim() !== '' && portValid && envValid && host !== null && isHostChoiceComplete(host);
+
+  // Default: the first running (or provisioning) Docker host; a new one if there's none.
+  const hosts = useHosts();
+  useEffect(() => {
+    if (host !== null || !hosts.data) return;
+    const first = hosts.data.find(canTakeDeployments);
+    setHost(first ? { mode: 'existing', hostId: first.id } : newHostChoice);
+  }, [host, hosts.data]);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (host === null) return;
     create.mutate(
       {
         name,
-        planId,
+        ...toTarget(host),
         source: {
           type: 'image',
           image: image.trim(),
@@ -69,9 +86,10 @@ export function NewDeploymentPage() {
                 value={name}
                 onChange={(e) => setName(e.currentTarget.value)}
               />
-              <PlanPicker value={planId} onChange={setPlanId} />
             </Stack>
           </Card>
+
+          <Card withBorder>{host !== null && <HostChoice value={host} onChange={setHost} />}</Card>
 
           <Card withBorder>
             <Tabs defaultValue="image">

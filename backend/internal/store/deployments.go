@@ -15,7 +15,7 @@ import (
 var _ deployments.Store = (*Store)(nil)
 
 const deploymentColumns = `id, project_id, name, source_type, image, container_port, env_json,
-	compose_yaml, host_port, plan_id, status, error, created_at`
+	compose_yaml, host_port, host_id, plan_id, status, error, created_at`
 
 func (s *Store) CreateDeployment(ctx context.Context, d deployments.Deployment) (deployments.Deployment, error) {
 	env, err := json.Marshal(d.Source.Env)
@@ -25,17 +25,20 @@ func (s *Store) CreateDeployment(ctx context.Context, d deployments.Deployment) 
 	if d.Source.Env == nil {
 		env = []byte("{}")
 	}
-	var hostPort sql.NullInt64
+	var hostPort, hostID sql.NullInt64
 	if d.HostPort != 0 {
 		hostPort = sql.NullInt64{Int64: int64(d.HostPort), Valid: true}
+	}
+	if d.HostID != 0 {
+		hostID = sql.NullInt64{Int64: d.HostID, Valid: true}
 	}
 
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO deployments (project_id, name, source_type, image, container_port, env_json,
-			compose_yaml, host_port, plan_id, status, error, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			compose_yaml, host_port, host_id, plan_id, status, error, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		d.ProjectID, d.Name, d.Source.Type, d.Source.Image, d.Source.ContainerPort, string(env),
-		d.Source.ComposeYAML, hostPort, d.PlanID, d.Status, d.Error, d.CreatedAt.Unix())
+		d.Source.ComposeYAML, hostPort, hostID, d.PlanID, d.Status, d.Error, d.CreatedAt.Unix())
 	if isUniqueViolation(err) && strings.Contains(err.Error(), "deployments.name") {
 		return deployments.Deployment{}, deployments.ErrNameTaken
 	}
@@ -70,6 +73,11 @@ func (s *Store) AllDeployments(ctx context.Context) ([]deployments.Deployment, e
 func (s *Store) DeploymentsByUser(ctx context.Context, userID int64) ([]deployments.Deployment, error) {
 	return s.queryDeployments(ctx, `SELECT `+deploymentColumns+` FROM deployments
 		WHERE project_id IN (SELECT id FROM projects WHERE user_id = ?) ORDER BY id`, userID)
+}
+
+func (s *Store) DeploymentsByHost(ctx context.Context, hostID int64) ([]deployments.Deployment, error) {
+	return s.queryDeployments(ctx,
+		`SELECT `+deploymentColumns+` FROM deployments WHERE host_id = ? ORDER BY id`, hostID)
 }
 
 func (s *Store) UpdateStatus(ctx context.Context, id int64, status deployments.Status, errMsg string) error {
@@ -122,10 +130,11 @@ func scanDeployment(row scanner) (deployments.Deployment, error) {
 		sourceType string
 		envJSON    string
 		hostPort   sql.NullInt64
+		hostID     sql.NullInt64
 		createdAt  int64
 	)
 	err := row.Scan(&d.ID, &d.ProjectID, &d.Name, &sourceType, &d.Source.Image, &d.Source.ContainerPort,
-		&envJSON, &d.Source.ComposeYAML, &hostPort, &d.PlanID, &d.Status, &d.Error, &createdAt)
+		&envJSON, &d.Source.ComposeYAML, &hostPort, &hostID, &d.PlanID, &d.Status, &d.Error, &createdAt)
 	if err != nil {
 		return deployments.Deployment{}, err
 	}
@@ -134,6 +143,7 @@ func scanDeployment(row scanner) (deployments.Deployment, error) {
 		return deployments.Deployment{}, err
 	}
 	d.HostPort = int(hostPort.Int64)
+	d.HostID = hostID.Int64
 	d.CreatedAt = time.Unix(createdAt, 0)
 	return d, nil
 }

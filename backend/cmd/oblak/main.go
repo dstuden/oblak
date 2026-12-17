@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"oblak/internal/agentapi"
 	"oblak/internal/api"
 	"oblak/internal/auth"
 	"oblak/internal/config"
@@ -24,6 +25,7 @@ import (
 	"oblak/internal/runtime"
 	"oblak/internal/runtime/docker"
 	"oblak/internal/runtime/fake"
+	"oblak/internal/runtime/routing"
 	"oblak/internal/store"
 	"oblak/internal/web"
 )
@@ -52,12 +54,6 @@ func run() error {
 
 	rt, closeRuntime := newRuntime(ctx, cfg)
 	defer closeRuntime()
-	deploySvc := deployments.NewService(st, st, rt)
-	defer deploySvc.Close()
-	if err := deploySvc.RecoverInterrupted(ctx); err != nil {
-		return err
-	}
-	go deploySvc.RunStatusSync(ctx, statusSyncInterval)
 
 	px := newProxmox(cfg)
 	hostSvc := hosts.NewService(st, px, hosts.Settings{
@@ -72,6 +68,16 @@ func run() error {
 		return err
 	}
 	go hostSvc.RunStatusSync(ctx, statusSyncInterval)
+
+	// Deployments run on their Docker host (ADR-0008); the router finds it.
+	// Local Deployments, from before Docker hosts, stay on rt.
+	router := routing.New(rt, st, newConnector(cfg))
+	deploySvc := deployments.NewService(st, st, router, hostSvc)
+	defer deploySvc.Close()
+	if err := deploySvc.RecoverInterrupted(ctx); err != nil {
+		return err
+	}
+	go deploySvc.RunStatusSync(ctx, statusSyncInterval)
 
 	// Deleting a User tears down their Docker hosts first (it fails before
 	// changing anything if one is busy), then their Projects, which tear down
@@ -141,6 +147,16 @@ func newRuntime(ctx context.Context, cfg config.Config) (runtime.Runtime, func()
 func newProxmox(cfg config.Config) proxmox.Client {
 	slog.Warn("using the fake Proxmox client: docker hosts are simulated in memory and vanish on restart")
 	return pxfake.New()
+}
+
+// newConnector says how Oblak reaches a Docker host's Runtime. With the fake
+// Proxmox there are no VMs and so no agents: every Docker host gets its own
+// in-memory fake runtime instead.
+func newConnector(cfg config.Config) routing.Connector {
+	if cfg.Proxmox == config.ProxmoxFake {
+		return routing.FakeConnector()
+	}
+	return routing.AgentConnector(agentapi.DefaultPort)
 }
 
 func seedAdmin(ctx context.Context, svc *auth.Service, cfg config.Config) error {

@@ -3,6 +3,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { Link, useNavigate, useParams } from 'react-router';
 import { isApiError } from '../api/client';
 import { usePlans } from '../api/deployments';
+import { useHosts } from '../api/hosts';
 import { useDeleteProject, useProject, type ProjectDetail } from '../api/projects';
 import { StatusBadge } from '../components/StatusBadge';
 import { deploymentUrl, formatDate, sourceLabel } from '../format';
@@ -28,6 +29,7 @@ export function ProjectDetailPage() {
 
 function ProjectView({ p }: { p: ProjectDetail }) {
   const plans = usePlans().data ?? [];
+  const hosts = useHosts().data ?? [];
   const remove = useDeleteProject();
   const navigate = useNavigate();
   const [confirming, { open, close }] = useDisclosure(false);
@@ -78,13 +80,14 @@ function ProjectView({ p }: { p: ProjectDetail }) {
                 <Table.Th>Ime</Table.Th>
                 <Table.Th>Stanje</Table.Th>
                 <Table.Th>Vir</Table.Th>
-                <Table.Th>Paket</Table.Th>
+                <Table.Th>Strežnik</Table.Th>
                 <Table.Th>Naslov</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
               {p.deployments.map((d) => {
-                const url = deploymentUrl(d);
+                const host = hosts.find((h) => h.id === d.hostId);
+                const url = deploymentUrl(d, host?.ip);
                 return (
                   <Table.Tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/deployments/${d.id}`)}>
                     <Table.Td fw={500}>{d.name}</Table.Td>
@@ -94,7 +97,17 @@ function ProjectView({ p }: { p: ProjectDetail }) {
                     <Table.Td ff="monospace" fz="sm">
                       {sourceLabel(d)}
                     </Table.Td>
-                    <Table.Td>{plans.find((pl) => pl.id === d.planId)?.name ?? d.planId}</Table.Td>
+                    <Table.Td>
+                      {d.hostId !== null ? (
+                        <Anchor component={Link} to={`/hosts/${d.hostId}`} inherit onClick={(e) => e.stopPropagation()}>
+                          {host?.name ?? '…'}
+                        </Anchor>
+                      ) : (
+                        <Text span c="dimmed" inherit>
+                          lokalno · {plans.find((pl) => pl.id === d.planId)?.name ?? d.planId}
+                        </Text>
+                      )}
+                    </Table.Td>
                     <Table.Td>
                       {url && d.status === 'running' ? (
                         <Anchor href={url} target="_blank" rel="noreferrer" inherit onClick={(e) => e.stopPropagation()}>

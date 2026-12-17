@@ -16,7 +16,7 @@ const features = [
 const steps = [
   { title: 'Ustvarite uporabniški račun', text: 'Registracija vzame manj kot minuto.' },
   { title: 'Ustvarite projekt', text: 'Projekt združuje namestitve, ki spadajo skupaj.' },
-  { title: 'Zaženite namestitev', text: 'Izberite sliko in paket. Čez nekaj sekund aplikacija deluje.' },
+  { title: 'Zaženite namestitev', text: 'Izberite sliko in svoj Docker strežnik. Aplikacija se zažene v nekaj trenutkih.' },
 ];
 
 const comingSoon = [

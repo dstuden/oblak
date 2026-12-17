@@ -71,8 +71,10 @@ export function DocsPage() {
               <Table withTableBorder mt="sm" verticalSpacing="sm">
                 <Table.Tbody>
                   <Field name="Ime">Poljubno ime, edinstveno znotraj projekta, npr. <Code>spletna-stran</Code>.</Field>
-                  <Field name="Paket">
-                    Določa, koliko procesorja in pomnilnika lahko namestitev porabi, in njeno mesečno ceno. Glejte{' '}
+                  <Field name="Docker strežnik">
+                    Vaš lasten virtualni strežnik, na katerem teče namestitev: obstoječi ali nov, ki ga ustvarimo skupaj z
+                    namestitvijo. Na enem strežniku lahko teče več namestitev iz različnih projektov. Plačate paket
+                    strežnika, glejte{' '}
                     <Anchor component={Link} to="/pricing">
                       cenik
                     </Anchor>
@@ -135,12 +137,12 @@ export function DocsPage() {
 
             <Section id="dostop" title="Dostop do aplikacije">
               <Text>
-                Vsaka delujoča namestitev dobi svoja vrata med 20000 in 20999. Naslov, npr.{' '}
-                <Code>http://localhost:20000</Code>, je prikazan v seznamu namestitev in na strani namestitve.
+                Vsaka namestitev dobi svoja vrata med 20000 in 20999 na svojem Docker strežniku. Naslov, npr.{' '}
+                <Code>http://10.20.0.15:20000</Code>, je prikazan v seznamu namestitev in na strani namestitve.
               </Text>
               <Text mt="sm">
-                Aplikacije so iz varnostnih razlogov dosegljive samo z računalnika, na katerem teče Oblak, ne pa z
-                drugih naprav v omrežju.
+                Namestitve, ustvarjene pred Docker strežniki, tečejo lokalno in so iz varnostnih razlogov dosegljive
+                samo z računalnika, na katerem teče Oblak.
               </Text>
             </Section>
 

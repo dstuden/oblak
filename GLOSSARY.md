@@ -21,7 +21,7 @@ A named group of Deployments owned by one User.
 _Avoid_: Workspace, app, namespace
 
 **Deployment**:
-One unit of a User's software inside a Project, created from a single Source and run by the platform.
+One unit of a User's software inside a Project, created from a single Source and run on one of the User's Docker hosts (ADR-0008). Deployments from before Docker hosts run on Oblak's own machine ("local").
 _Avoid_: Service, instance, container, app
 
 **Source**:

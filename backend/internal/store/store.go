@@ -49,6 +49,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 // Only append here, and only nullable columns or ones with a DEFAULT.
 var columnsAdded = []struct{ table, column, definition string }{
 	{"hosts", "agent_cert_sha256", "TEXT NOT NULL DEFAULT ''"},
+	{"deployments", "host_id", "INTEGER REFERENCES hosts (id)"},
 }
 
 // migrate adds every column from columnsAdded that the database lacks. It's

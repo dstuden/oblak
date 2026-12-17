@@ -2,6 +2,7 @@ package deployments
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -68,6 +69,15 @@ func (s *Service) syncOne(ctx context.Context, id int64) {
 		return
 	}
 	state, err := s.rt.State(ctx, id)
+	if errors.Is(err, runtime.ErrUnavailable) {
+		// Its Docker host stopped or failed: the containers stopped with it,
+		// and they have no restart policy, so they won't come back by themselves.
+		if d.Status == StatusRunning {
+			slog.Info("status sync: docker host not running", "id", id)
+			s.setStatus(ctx, id, StatusFailed, "its docker host is not running; start the docker host, then start this deployment")
+		}
+		return
+	}
 	if err != nil {
 		slog.Warn("status sync: runtime state", "id", id, "err", err)
 		return

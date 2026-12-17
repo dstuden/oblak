@@ -10,3 +10,4 @@ export const deploymentKey = (id: number) => ['deployments', id] as const;
 export const deploymentLogsKey = (id: number) => ['deployments', id, 'logs'] as const;
 export const hostsKey = ['hosts'] as const;
 export const hostKey = (id: number) => ['hosts', id] as const;
+export const hostDeploymentsKey = (id: number) => ['hosts', id, 'deployments'] as const;

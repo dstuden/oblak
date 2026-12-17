@@ -9,9 +9,13 @@ import (
 
 	"oblak/internal/hosts"
 	"oblak/internal/proxmox"
+	"oblak/internal/runtime/routing"
 )
 
-var _ hosts.Store = (*Store)(nil)
+var (
+	_ hosts.Store    = (*Store)(nil)
+	_ routing.Lookup = (*Store)(nil)
+)
 
 const hostColumns = `id, user_id, name, plan_id, status, error, vmid, ip, agent_token, agent_cert_sha256, created_at`
 
@@ -74,6 +78,26 @@ func (s *Store) SetHostReady(ctx context.Context, id int64, ip, agentToken, agen
 func (s *Store) DeleteHost(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM hosts WHERE id = ?`, id)
 	return err
+}
+
+func (s *Store) CountDeploymentsOnHost(ctx context.Context, id int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM deployments WHERE host_id = ?`, id).Scan(&n)
+	return n, err
+}
+
+// HostForDeployment returns the Docker host a Deployment runs on; ok is false
+// for a local Deployment or one that doesn't exist.
+func (s *Store) HostForDeployment(ctx context.Context, deploymentID int64) (hosts.Host, bool, error) {
+	h, err := scanHost(s.db.QueryRowContext(ctx, `SELECT `+hostColumns+` FROM hosts
+		WHERE id = (SELECT host_id FROM deployments WHERE id = ?)`, deploymentID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return hosts.Host{}, false, nil
+	}
+	if err != nil {
+		return hosts.Host{}, false, err
+	}
+	return h, true, nil
 }
 
 func (s *Store) queryHosts(ctx context.Context, query string, args ...any) ([]hosts.Host, error) {

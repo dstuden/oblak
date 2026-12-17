@@ -11,6 +11,10 @@ const statuses: Record<HostStatus, { label: string; color: string }> = {
   deleting: { label: 'v brisanju', color: 'orange' },
 };
 
+export function hostStatusLabel(status: HostStatus): string {
+  return statuses[status].label;
+}
+
 export function HostStatusBadge({ status }: { status: HostStatus }) {
   const { label, color } = statuses[status];
   const busy = status === 'provisioning' || status === 'deleting';

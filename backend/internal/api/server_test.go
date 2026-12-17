@@ -17,7 +17,9 @@ import (
 	"oblak/internal/hosts"
 	"oblak/internal/projects"
 	pxfake "oblak/internal/proxmox/fake"
+	"oblak/internal/runtime"
 	"oblak/internal/runtime/fake"
+	"oblak/internal/runtime/routing"
 	"oblak/internal/store"
 )
 
@@ -30,16 +32,23 @@ func newTestServer(t *testing.T) *httptest.Server {
 	}
 	t.Cleanup(func() { st.Close() })
 
-	rt := fake.New()
-	rt.DeployDelay = 0
-	deploySvc := deployments.NewService(st, st, rt)
-	t.Cleanup(deploySvc.Wait)
-
 	px := pxfake.New()
 	px.TaskDelay, px.BootDelay = 0, 0
 	hostSvc := hosts.NewService(st, px, hosts.Settings{Template: pxfake.TemplateDocker, Pool: "oblak", Bridge: "vmbr0"})
 	hostSvc.PollInterval = time.Millisecond
 	t.Cleanup(hostSvc.Wait)
+
+	// Like main: local Deployments on rt, the rest on a fake runtime per Docker host.
+	rt := fake.New()
+	rt.DeployDelay = 0
+	router := routing.New(rt, st, func(hosts.Host) (runtime.Runtime, error) {
+		hostRT := fake.New()
+		hostRT.DeployDelay = 0
+		return hostRT, nil
+	})
+	deploySvc := deployments.NewService(st, st, router, hostSvc)
+	deploySvc.HostPollInterval = time.Millisecond
+	t.Cleanup(deploySvc.Wait)
 
 	projSvc := projects.NewService(st, deploySvc)
 	srv := httptest.NewServer(NewHandler(Deps{

@@ -1,9 +1,15 @@
 // Package deployments owns Deployments: creating them, the start/stop/restart/
 // delete actions, logs, and keeping Status in step with the Runtime.
 //
-// It depends only on interfaces: Store and ProjectStore (SQLite in practice)
-// and runtime.Runtime (fake or Docker). Deployments are immutable once created
-// (ADR-0003): there is no edit.
+// It depends only on interfaces: Store and ProjectStore (SQLite in practice),
+// Hosts (hosts.Service) and runtime.Runtime (in practice runtime/routing, which
+// sends each Deployment to its Docker host). Deployments are immutable once
+// created (ADR-0003): there is no edit.
+//
+// A Deployment runs on one of its User's Docker hosts (ADR-0008) and uses that
+// host's Plan. Deployments without a Docker host ("local") run on Oblak's own
+// machine with a Plan of their own; they exist from before Docker hosts, and
+// the API still accepts them for development and tests.
 //
 // Concurrency: every Deployment has a lock. A background deploy holds it for
 // the whole deploy; user actions only TryLock it and report ErrBusy if it's
@@ -19,6 +25,7 @@ import (
 	"time"
 
 	"oblak/internal/auth"
+	"oblak/internal/hosts"
 	"oblak/internal/plans"
 	"oblak/internal/projects"
 	"oblak/internal/runtime"
@@ -52,6 +59,9 @@ type Deployment struct {
 	Name      string
 	Source    Source
 	HostPort  int // 0 for Compose Deployments
+	// HostID is the Docker host it runs on; 0 for a local Deployment.
+	HostID int64
+	// PlanID is set for local Deployments only; on a Docker host, the host's Plan applies.
 	PlanID    string
 	Status    Status
 	Error     string // why it failed; empty unless Status is failed
@@ -70,6 +80,8 @@ type Store interface {
 	AllDeployments(ctx context.Context) ([]Deployment, error)
 	// DeploymentsByUser returns every Deployment in the User's Projects.
 	DeploymentsByUser(ctx context.Context, userID int64) ([]Deployment, error)
+	// DeploymentsByHost returns the Deployments on a Docker host, oldest first.
+	DeploymentsByHost(ctx context.Context, hostID int64) ([]Deployment, error)
 	UpdateStatus(ctx context.Context, id int64, status Status, errMsg string) error
 	DeleteDeployment(ctx context.Context, id int64) error
 	UsedHostPorts(ctx context.Context) ([]int, error)
@@ -78,6 +90,14 @@ type Store interface {
 // ProjectStore is the slice of the Project store this package needs for access checks.
 type ProjectStore interface {
 	ProjectByID(ctx context.Context, id int64) (projects.Project, error)
+}
+
+// Hosts is what Deployments need from Docker hosts (hosts.Service).
+type Hosts interface {
+	Get(ctx context.Context, actor auth.User, id int64) (hosts.Host, error)
+	Create(ctx context.Context, actor auth.User, in hosts.CreateInput) (hosts.Host, error)
+	// Lookup is for background jobs, which have no actor.
+	Lookup(ctx context.Context, id int64) (hosts.Host, error)
 }
 
 var (
@@ -101,12 +121,20 @@ const (
 const (
 	deployTimeout = 10 * time.Minute
 	actionTimeout = 1 * time.Minute
+	// hostReadyTimeout is how long a deploy waits for a new Docker host to be
+	// provisioned, on top of deployTimeout.
+	hostReadyTimeout = 20 * time.Minute
 )
 
 // Service implements the Deployment use cases.
 type Service struct {
+	// HostPollInterval is how often a deploy checks whether its Docker host is
+	// ready. Tests shorten it.
+	HostPollInterval time.Duration
+
 	store    Store
 	projects ProjectStore
+	hosts    Hosts // nil: only local Deployments
 	rt       runtime.Runtime
 	now      func() time.Time
 
@@ -117,9 +145,20 @@ type Service struct {
 	cancel   context.CancelFunc
 }
 
-func NewService(store Store, projectStore ProjectStore, rt runtime.Runtime) *Service {
+// NewService wires the Service. hostSvc may be nil; then only local
+// Deployments can be created.
+func NewService(store Store, projectStore ProjectStore, rt runtime.Runtime, hostSvc Hosts) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Service{store: store, projects: projectStore, rt: rt, now: time.Now, jobsCtx: ctx, cancel: cancel}
+	return &Service{
+		HostPollInterval: 2 * time.Second,
+		store:            store,
+		projects:         projectStore,
+		hosts:            hostSvc,
+		rt:               rt,
+		now:              time.Now,
+		jobsCtx:          ctx,
+		cancel:           cancel,
+	}
 }
 
 // Wait blocks until every background deploy has finished. Used in tests.
@@ -158,11 +197,23 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id int64) (Deploymen
 	return d, nil
 }
 
+// ListOnHost returns the Deployments on a Docker host the actor may see.
+func (s *Service) ListOnHost(ctx context.Context, actor auth.User, hostID int64) ([]Deployment, error) {
+	if s.hosts == nil {
+		return nil, hosts.ErrNotFound
+	}
+	if _, err := s.hosts.Get(ctx, actor, hostID); err != nil {
+		return nil, err
+	}
+	return s.store.DeploymentsByHost(ctx, hostID)
+}
+
 // Usage summarises a User's Deployments.
 type Usage struct {
 	Deployments int
 	Running     int
-	// MonthlyCostEURCents is the sum of the Plan prices of running Deployments.
+	// MonthlyCostEURCents is the sum of the Plan prices of running local
+	// Deployments; Deployments on Docker hosts are paid for by the host's Plan.
 	// Display only: no money moves.
 	MonthlyCostEURCents int
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, isApiError } from './client';
-import { POLL_MS, POLL_PENDING_MS, hostKey, hostsKey } from './keys';
+import type { Deployment } from './deployments';
+import { POLL_MS, POLL_PENDING_MS, hostDeploymentsKey, hostKey, hostsKey } from './keys';
 
 export type HostStatus = 'provisioning' | 'running' | 'stopped' | 'failed' | 'deleting';
 
@@ -60,6 +61,30 @@ export function useHost(id: number) {
     },
     retry: (count, err) => !isApiError(err, 404) && count < 3,
   });
+}
+
+/** The Docker host of a Deployment, or nothing for a local Deployment (id null). */
+export function useHostOf(id: number | null) {
+  return useQuery({
+    queryKey: hostKey(id ?? 0),
+    queryFn: () => apiFetch<Host>(`/hosts/${id}`),
+    enabled: id !== null,
+    refetchInterval: (q) => (q.state.data && isBusy(q.state.data.status) ? POLL_PENDING_MS : POLL_MS),
+  });
+}
+
+/** The Deployments that run on a Docker host. */
+export function useHostDeployments(id: number) {
+  return useQuery({
+    queryKey: hostDeploymentsKey(id),
+    queryFn: () => apiFetch<Deployment[]>(`/hosts/${id}/deployments`),
+    refetchInterval: POLL_MS,
+  });
+}
+
+/** Docker hosts a new Deployment can go on: running, or still being created. */
+export function canTakeDeployments(h: Host): boolean {
+  return h.status === 'running' || h.status === 'provisioning';
 }
 
 export function useCreateHost() {

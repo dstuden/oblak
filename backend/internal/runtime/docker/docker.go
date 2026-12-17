@@ -5,7 +5,8 @@
 // up by that label, never by name (ADR-0002). Names (oblak-<id>) exist only so
 // humans can recognise Oblak's containers in `docker ps`.
 //
-// Ports are published on 127.0.0.1 only (ADR-0004).
+// Ports are published on 127.0.0.1 by default (ADR-0004). The Docker agent
+// publishes them on its Docker host's network instead (PublishOn, ADR-0008).
 //
 // Containers have no restart policy: if one dies, it stays dead, and the
 // status sync reports the Deployment as failed. That's what the User should see.
@@ -29,10 +30,10 @@ import (
 	"oblak/internal/runtime"
 )
 
-// publishIP is where Deployments' ports are published: loopback only (ADR-0004).
+// loopback is where Deployments' ports are published by default (ADR-0004).
 // Docker writes its own iptables rules, so a host firewall would NOT protect
 // ports published on all interfaces.
-var publishIP = netip.MustParseAddr("127.0.0.1")
+var loopback = netip.MustParseAddr("127.0.0.1")
 
 const (
 	labelDeployment = "oblak.deployment"
@@ -42,14 +43,25 @@ const (
 
 // Runtime runs Deployments on Docker.
 type Runtime struct {
-	cli *client.Client
+	cli       *client.Client
+	publishIP netip.Addr
 }
 
 var _ runtime.Runtime = (*Runtime)(nil)
 
+// Option configures a Runtime.
+type Option func(*Runtime)
+
+// PublishOn publishes Deployments' ports on ip instead of 127.0.0.1. The
+// Docker agent uses 0.0.0.0: on a Docker host, Deployments must be reachable
+// from the network, and the tenant VLAN's firewall decides from where (ADR-0008).
+func PublishOn(ip netip.Addr) Option {
+	return func(r *Runtime) { r.publishIP = ip }
+}
+
 // New connects to the Docker engine named by the environment (DOCKER_HOST,
 // or the default socket) and checks that it answers.
-func New(ctx context.Context) (*Runtime, error) {
+func New(ctx context.Context, opts ...Option) (*Runtime, error) {
 	cli, err := client.New(client.FromEnv)
 	if err != nil {
 		return nil, err
@@ -60,7 +72,11 @@ func New(ctx context.Context) (*Runtime, error) {
 		cli.Close()
 		return nil, fmt.Errorf("docker engine not reachable: %w", err)
 	}
-	return &Runtime{cli: cli}, nil
+	r := &Runtime{cli: cli, publishIP: loopback}
+	for _, opt := range opts {
+		opt(r)
+	}
+	return r, nil
 }
 
 func (r *Runtime) Close() error { return r.cli.Close() }
@@ -94,7 +110,7 @@ func (r *Runtime) Deploy(ctx context.Context, spec runtime.Spec) error {
 			Labels:       map[string]string{labelDeployment: id, labelManaged: "true"},
 		},
 		HostConfig: &container.HostConfig{
-			PortBindings: network.PortMap{port: {{HostIP: publishIP, HostPort: strconv.Itoa(spec.HostPort)}}},
+			PortBindings: network.PortMap{port: {{HostIP: r.publishIP, HostPort: strconv.Itoa(spec.HostPort)}}},
 			Resources: container.Resources{
 				NanoCPUs: int64(spec.CPUs * 1e9),
 				Memory:   int64(spec.MemoryMB) << 20,

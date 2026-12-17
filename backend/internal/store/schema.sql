@@ -35,8 +35,9 @@ CREATE TABLE IF NOT EXISTS deployments (
     container_port INTEGER NOT NULL DEFAULT 0,
     env_json       TEXT    NOT NULL DEFAULT '{}',
     compose_yaml   TEXT    NOT NULL DEFAULT '',
-    host_port      INTEGER UNIQUE, -- NULL for Compose Deployments
-    plan_id        TEXT    NOT NULL,
+    host_port      INTEGER UNIQUE, -- NULL for Compose Deployments; unique platform-wide (ADR-0008)
+    host_id        INTEGER REFERENCES hosts (id), -- NULL for local Deployments; added later, see store.migrate
+    plan_id        TEXT    NOT NULL, -- '' on a Docker host: the host's Plan applies
     status         TEXT    NOT NULL CHECK (status IN ('pending', 'running', 'stopped', 'failed')),
     error          TEXT    NOT NULL DEFAULT '',
     created_at     INTEGER NOT NULL,
