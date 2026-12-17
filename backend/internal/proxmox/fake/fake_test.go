@@ -101,7 +101,7 @@ func TestProvisioningHappyPath(t *testing.T) {
 	}
 
 	ifaces := must[[]proxmox.NetInterface](t)(c.AgentInterfaces(ctx, id))
-	if got, want := ifaces[1].Addresses[0], netip.MustParsePrefix("10.20.0.15/24"); got != want {
+	if got, want := eth0(t, ifaces).Addresses[0], netip.MustParsePrefix("10.20.0.15/24"); got != want {
 		t.Fatalf("eth0 address = %v, want %v", got, want)
 	}
 
@@ -111,6 +111,10 @@ func TestProvisioningHappyPath(t *testing.T) {
 	}
 	if got := string(must[[]byte](t)(c.AgentReadFile(ctx, id, "/etc/oblak-agent/token"))); got != "s3cret" {
 		t.Fatalf("token read back = %q", got)
+	}
+	// Like the real guest agent, file-write doesn't create directories.
+	if err := c.AgentWriteFile(ctx, id, "/etc/nowhere/token", []byte("x")); !errors.Is(err, proxmox.ErrFileNotFound) {
+		t.Fatalf("write into a missing directory: err = %v, want ErrFileNotFound", err)
 	}
 
 	st = must[proxmox.VMStatus](t)(c.Status(ctx, id))
@@ -194,17 +198,17 @@ func TestCloudInitAppliesOnNextBoot(t *testing.T) {
 
 	finish(t, c, clk, must[proxmox.TaskID](t)(c.Power(ctx, id, proxmox.Start)))
 	clk.advance(bootDelay)
-	dhcp := must[[]proxmox.NetInterface](t)(c.AgentInterfaces(ctx, id))[1].Addresses[0]
+	dhcp := eth0(t, must[[]proxmox.NetInterface](t)(c.AgentInterfaces(ctx, id))).Addresses[0]
 
 	static := netip.MustParsePrefix("10.20.0.30/24")
 	finish(t, c, clk, must[proxmox.TaskID](t)(c.Configure(ctx, id, proxmox.Config{IPConfig: "ip=" + static.String()})))
-	if got := must[[]proxmox.NetInterface](t)(c.AgentInterfaces(ctx, id))[1].Addresses[0]; got != dhcp {
+	if got := eth0(t, must[[]proxmox.NetInterface](t)(c.AgentInterfaces(ctx, id))).Addresses[0]; got != dhcp {
 		t.Fatalf("address changed to %v without a reboot", got)
 	}
 
 	finish(t, c, clk, must[proxmox.TaskID](t)(c.Power(ctx, id, proxmox.Reboot)))
 	clk.advance(bootDelay)
-	if got := must[[]proxmox.NetInterface](t)(c.AgentInterfaces(ctx, id))[1].Addresses[0]; got != static {
+	if got := eth0(t, must[[]proxmox.NetInterface](t)(c.AgentInterfaces(ctx, id))).Addresses[0]; got != static {
 		t.Fatalf("address after reboot = %v, want %v", got, static)
 	}
 }
@@ -344,4 +348,16 @@ func TestWaitHelpers(t *testing.T) {
 	if err := proxmox.WaitAgent(short, c, silent, poll); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("WaitAgent on a silent VM: err = %v, want DeadlineExceeded", err)
 	}
+}
+
+// eth0 finds the VM's own interface; Docker hosts also report docker0.
+func eth0(t *testing.T, ifaces []proxmox.NetInterface) proxmox.NetInterface {
+	t.Helper()
+	for _, i := range ifaces {
+		if i.Name == "eth0" {
+			return i
+		}
+	}
+	t.Fatalf("no eth0 in %+v", ifaces)
+	return proxmox.NetInterface{}
 }

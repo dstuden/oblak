@@ -4,7 +4,10 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 // Runtime selects which Runtime implementation runs Deployments.
@@ -16,10 +19,12 @@ const (
 )
 
 // Proxmox selects the Proxmox client that creates Docker hosts' VMs (ADR-0005).
-// Only the fake exists so far; the real client comes next.
 type Proxmox string
 
-const ProxmoxFake Proxmox = "fake"
+const (
+	ProxmoxFake Proxmox = "fake" // in memory, for development and demos
+	ProxmoxPVE  Proxmox = "pve"  // a real Proxmox VE (ADR-0009)
+)
 
 // Config holds every setting Oblak reads at startup.
 //
@@ -38,6 +43,20 @@ type Config struct {
 	ProxmoxPool     string // resource pool for Oblak's VMs
 	ProxmoxBridge   string // network bridge for the VMs' NIC
 	ProxmoxVLAN     int    // VLAN tag of the tenant network; 0 = untagged
+	ProxmoxStorage  string // storage for the VMs' disks; "" = the template's
+
+	// The real Proxmox (only with OBLAK_PROXMOX=pve).
+	ProxmoxURL         string // https://pve.lan:8006
+	ProxmoxNode        string
+	ProxmoxTokenID     string // oblak@pve!backend
+	ProxmoxTokenSecret string
+	ProxmoxFingerprint string // SHA-256 of Proxmox's certificate; "" = trust system CAs
+
+	// SecretKey (base64) encrypts agent tokens in the database. If it's
+	// empty, the key is read from SecretKeyFile, which is created on the
+	// first start (ADR-0009).
+	SecretKey     string
+	SecretKeyFile string
 }
 
 const (
@@ -56,7 +75,19 @@ func Load() (Config, error) {
 		Proxmox:       Proxmox(env("OBLAK_PROXMOX", string(ProxmoxFake))),
 		ProxmoxPool:   env("OBLAK_PROXMOX_POOL", "oblak"),
 		ProxmoxBridge: env("OBLAK_PROXMOX_BRIDGE", "vmbr0"),
+
+		ProxmoxStorage:     env("OBLAK_PROXMOX_STORAGE", ""),
+		ProxmoxURL:         env("OBLAK_PROXMOX_URL", ""),
+		ProxmoxNode:        env("OBLAK_PROXMOX_NODE", "pve"),
+		ProxmoxTokenID:     env("OBLAK_PROXMOX_TOKEN_ID", ""),
+		ProxmoxTokenSecret: env("OBLAK_PROXMOX_TOKEN_SECRET", ""),
+		ProxmoxFingerprint: env("OBLAK_PROXMOX_FINGERPRINT", ""),
+
+		SecretKey: env("OBLAK_SECRET_KEY", ""),
 	}
+	// The key file sits next to the database by default, so it lands in the
+	// same volume; back them up together, store them apart.
+	cfg.SecretKeyFile = env("OBLAK_SECRET_KEY_FILE", filepath.Join(filepath.Dir(cfg.DBPath), "oblak.key"))
 
 	var err error
 	if cfg.ProxmoxTemplate, err = envInt("OBLAK_PROXMOX_TEMPLATE", 9001, 100, 999_999_999); err != nil {
@@ -65,8 +96,25 @@ func Load() (Config, error) {
 	if cfg.ProxmoxVLAN, err = envInt("OBLAK_PROXMOX_VLAN", 0, 0, 4094); err != nil {
 		return Config{}, err
 	}
-	if cfg.Proxmox != ProxmoxFake {
-		return Config{}, fmt.Errorf("OBLAK_PROXMOX must be %q (the real Proxmox client isn't written yet), got %q", ProxmoxFake, cfg.Proxmox)
+	switch cfg.Proxmox {
+	case ProxmoxFake:
+	case ProxmoxPVE:
+		var missing []string
+		for key, v := range map[string]string{
+			"OBLAK_PROXMOX_URL":          cfg.ProxmoxURL,
+			"OBLAK_PROXMOX_TOKEN_ID":     cfg.ProxmoxTokenID,
+			"OBLAK_PROXMOX_TOKEN_SECRET": cfg.ProxmoxTokenSecret,
+		} {
+			if v == "" {
+				missing = append(missing, key)
+			}
+		}
+		if len(missing) > 0 {
+			slices.Sort(missing)
+			return Config{}, fmt.Errorf("OBLAK_PROXMOX=pve needs %s", strings.Join(missing, ", "))
+		}
+	default:
+		return Config{}, fmt.Errorf("OBLAK_PROXMOX must be %q or %q, got %q", ProxmoxFake, ProxmoxPVE, cfg.Proxmox)
 	}
 
 	switch cfg.Runtime {

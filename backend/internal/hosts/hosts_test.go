@@ -209,6 +209,21 @@ func TestGuestAgentTimeout(t *testing.T) {
 	}
 }
 
+func TestNoDHCPAddress(t *testing.T) {
+	f := newFixture(t)
+	f.svc.BootTimeout = 30 * time.Millisecond
+
+	// "nodhcp": the guest agent answers, but eth0 never gets an address.
+	// Docker's 172.17.0.1 is there and must not be taken instead.
+	h := f.create(t, f.ana, "nodhcp", "host-s")
+	if h.Status != hosts.StatusFailed || !strings.Contains(h.Error, "DHCP") {
+		t.Fatalf("docker host = %+v, want failed waiting for an address", h)
+	}
+	if vms := f.userVMs(t); len(vms) != 0 {
+		t.Fatalf("VMs left behind: %+v", vms)
+	}
+}
+
 func TestPowerActions(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)

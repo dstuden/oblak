@@ -6,3 +6,6 @@ backend/internal/web/dist
 oblak
 *.db
 *.db-*
+# Secrets never go into an image.
+oblak.key
+proxmox.env

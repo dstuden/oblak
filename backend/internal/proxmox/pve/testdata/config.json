@@ -1,0 +1,1 @@
+{"data":{"name":"oblak-h3-api","cores":2,"memory":"4096","agent":"1","boot":"order=scsi0","scsihw":"virtio-scsi-single","scsi0":"local-lvm:vm-105-disk-0,iothread=1,size=10G","ide2":"local-lvm:vm-105-cloudinit,media=cdrom","net0":"virtio=BC:24:11:12:34:56,bridge=vmbr0,firewall=1,tag=5","ipconfig0":"ip=dhcp","ostype":"l26","digest":"5b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a"}}

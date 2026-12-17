@@ -3,7 +3,7 @@
 // Everything that provisions or manages VMs goes through the Client interface,
 // never through HTTP directly. Implementations:
 //   - proxmox/fake: in memory, for UI development, tests and demos without Proxmox
-//   - proxmox/pve: the real HTTP client (not written yet)
+//   - proxmox/pve: the real HTTP client (ADR-0009)
 //
 // The interface covers only the endpoints Oblak uses, not the whole Proxmox
 // API. Oblak runs on a single Proxmox node, so the node name belongs to a
@@ -11,6 +11,7 @@
 //
 // Calls that change a VM don't wait: they return a TaskID (a Proxmox UPID),
 // and the VM stays locked until the task ends. Use WaitTask to wait for one.
+// A change Proxmox finished at once returns an empty TaskID.
 package proxmox
 
 import (
@@ -197,7 +198,13 @@ type Client interface {
 // WaitTask polls a task every interval until it ends. It returns nil on
 // success, a *TaskError on failure, and ctx.Err() if ctx ends first, so give
 // every wait a deadline.
+//
+// An empty task means the change finished without one (Proxmox does that for
+// quick config changes and resizes), so there is nothing to wait for.
 func WaitTask(ctx context.Context, c Client, task TaskID, interval time.Duration) error {
+	if task == "" {
+		return nil
+	}
 	for {
 		st, err := c.TaskStatus(ctx, task)
 		if err != nil {

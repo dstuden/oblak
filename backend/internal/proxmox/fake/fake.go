@@ -14,6 +14,7 @@
 // Demo and test tricks, by the name given to Clone:
 //   - "fail" in the name: the clone task fails.
 //   - "noagent" in the name: the guest agent never answers.
+//   - "nodhcp" in the name: the VM never gets an IPv4 address.
 package fake
 
 import (
@@ -89,6 +90,7 @@ type vm struct {
 	sshKeys                 []string
 	vlanTag                 int
 	agent, noAgent          bool
+	noDHCP                  bool
 	dockerAgent             bool
 
 	state     proxmox.PowerState
@@ -99,6 +101,15 @@ type vm struct {
 	bootFiles map[string]string
 	booted    bool // has completed a first boot
 	files     map[string][]byte
+	dirs      map[string]bool // directories created at first boot
+}
+
+// baseDirs exist in every VM. Any other directory exists only once something
+// in the VM creates it: file-write, like the real guest agent, can't.
+var baseDirs = map[string]bool{"/": true, "/etc": true, "/tmp": true, "/root": true, "/home": true, "/var": true, "/var/lib": true, "/run": true}
+
+func (v *vm) dirExists(dir string) bool {
+	return baseDirs[dir] || v.dirs[dir]
 }
 
 type task struct {
@@ -178,7 +189,8 @@ func (c *Client) Clone(ctx context.Context, req proxmox.CloneRequest) (proxmox.T
 		id: req.NewID, name: req.Name, pool: req.Pool,
 		cores: tpl.cores, memoryMB: tpl.memoryMB, diskGB: tpl.diskGB,
 		agent: tpl.agent, noAgent: strings.Contains(req.Name, "noagent"), dockerAgent: tpl.dockerAgent,
-		state: proxmox.Stopped, bootFiles: tpl.bootFiles, files: map[string][]byte{},
+		noDHCP: strings.Contains(req.Name, "nodhcp"),
+		state:  proxmox.Stopped, bootFiles: tpl.bootFiles, files: map[string][]byte{},
 	}
 	c.vms[v.id] = v
 
@@ -439,11 +451,20 @@ func (c *Client) AgentInterfaces(ctx context.Context, id proxmox.VMID) ([]proxmo
 	if err != nil {
 		return nil, err
 	}
-	return []proxmox.NetInterface{
+	ifaces := []proxmox.NetInterface{
 		{Name: "lo", MAC: "00:00:00:00:00:00", Addresses: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")}},
-		// BC:24:11 is the prefix Proxmox uses for generated MAC addresses.
-		{Name: "eth0", MAC: fmt.Sprintf("BC:24:11:00:%02X:%02X", int(v.id)>>8&0xff, int(v.id)&0xff), Addresses: []netip.Prefix{v.activeIP}},
-	}, nil
+	}
+	if v.dockerAgent {
+		// Docker's bridge has an address too. Listed before eth0 so callers
+		// can't get away with taking the first non-loopback address.
+		ifaces = append(ifaces, proxmox.NetInterface{Name: "docker0", MAC: "02:42:AC:11:00:01", Addresses: []netip.Prefix{netip.MustParsePrefix("172.17.0.1/16")}})
+	}
+	// BC:24:11 is the prefix Proxmox uses for generated MAC addresses.
+	eth0 := proxmox.NetInterface{Name: "eth0", MAC: fmt.Sprintf("BC:24:11:00:%02X:%02X", int(v.id)>>8&0xff, int(v.id)&0xff)}
+	if !v.noDHCP {
+		eth0.Addresses = []netip.Prefix{v.activeIP}
+	}
+	return append(ifaces, eth0), nil
 }
 
 func (c *Client) AgentWriteFile(ctx context.Context, id proxmox.VMID, p string, content []byte) error {
@@ -461,7 +482,12 @@ func (c *Client) AgentWriteFile(ctx context.Context, id proxmox.VMID, p string, 
 	if len(content) > maxWriteBytes {
 		return fmt.Errorf("file-write takes at most %d bytes: %w", maxWriteBytes, proxmox.ErrInvalid)
 	}
-	v.files[path.Clean(p)] = append([]byte(nil), content...)
+	clean := path.Clean(p)
+	if !v.dirExists(path.Dir(clean)) {
+		// The real guest agent: "failed to open file … No such file or directory".
+		return fmt.Errorf("%s: its directory doesn't exist, and file-write can't create one: %w", p, proxmox.ErrFileNotFound)
+	}
+	v.files[clean] = append([]byte(nil), content...)
 	return nil
 }
 
@@ -548,10 +574,18 @@ func (c *Client) boot(v *vm, at time.Time) {
 	v.activeIP = ip
 	if !v.booted {
 		v.booted = true
+		if v.dirs == nil {
+			v.dirs = map[string]bool{}
+		}
 		for p, content := range v.bootFiles {
 			v.files[p] = []byte(content)
+			v.dirs[path.Dir(p)] = true
 		}
 		if v.dockerAgent {
+			// What the agent's systemd unit creates before the agent runs:
+			// StateDirectory= and ConfigurationDirectory= (deploy/).
+			v.dirs[agentapi.StateDir] = true
+			v.dirs[path.Dir(agentapi.TokenPath)] = true
 			// Generating a key can't realistically fail; if it did, the
 			// certificate is missing and provisioning reports that.
 			if certPEM, _, err := agentapi.NewSelfSignedCert(); err == nil {

@@ -1,0 +1,1 @@
+{"data":{"vmid":105,"name":"oblak-h3-api","status":"running","qmpstatus":"running","cpus":2,"cpu":0.0123,"maxmem":4294967296,"mem":1288490188,"maxdisk":42949672960,"disk":0,"uptime":3725,"pid":48211,"agent":1,"netin":1520342,"netout":203984,"diskread":0,"diskwrite":0,"ha":{"managed":0},"proxmox-support":{}}}

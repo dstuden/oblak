@@ -74,18 +74,28 @@ The Docker agent that runs on every Docker host is a separate binary for Linux V
 | `OBLAK_RUNTIME` | `docker` | `docker` or `fake` (falls back to `fake` if Docker is unreachable) |
 | `OBLAK_ADMIN_EMAIL` | `admin@oblak.local` | Admin seeded on first start |
 | `OBLAK_ADMIN_PASSWORD` | `admin` | Change this for anything but local dev |
-| `OBLAK_PROXMOX` | `fake` | Proxmox client for Docker hosts. Only `fake` exists so far: hosts are simulated in memory and vanish when Oblak restarts ([ADR-0005](docs/adr/0005-proxmox-client-abstraction.md)) |
+| `OBLAK_PROXMOX` | `fake` | Proxmox client for Docker hosts: `fake` simulates them in memory (they vanish when Oblak restarts, [ADR-0005](docs/adr/0005-proxmox-client-abstraction.md)); `pve` uses a real Proxmox VE ([ADR-0009](docs/adr/0009-real-proxmox-client.md)) |
 | `OBLAK_PROXMOX_TEMPLATE` | `9001` | VM id of the Docker host template |
 | `OBLAK_PROXMOX_POOL` | `oblak` | Proxmox resource pool for Oblak's VMs |
 | `OBLAK_PROXMOX_BRIDGE` | `vmbr0` | Network bridge for the VMs |
 | `OBLAK_PROXMOX_VLAN` | `0` | VLAN tag of the tenant network; `0` = untagged |
+| `OBLAK_PROXMOX_STORAGE` | template's | Storage for the VMs' disks |
+| `OBLAK_PROXMOX_URL` | | With `pve`: the API's address, e.g. `https://pve.lan:8006` |
+| `OBLAK_PROXMOX_NODE` | `pve` | With `pve`: the node the VMs live on |
+| `OBLAK_PROXMOX_TOKEN_ID` | | With `pve`: the API token, e.g. `oblak@pve!backend` |
+| `OBLAK_PROXMOX_TOKEN_SECRET` | | With `pve`: the token's secret |
+| `OBLAK_PROXMOX_FINGERPRINT` | | With `pve`: SHA-256 fingerprint of Proxmox's certificate (Node → System → Certificates); empty = trust the system's CAs |
+| `OBLAK_SECRET_KEY` | | Base64 key (32 bytes) that encrypts agent tokens in the database; if empty, it's read from the key file |
+| `OBLAK_SECRET_KEY_FILE` | `oblak.key` next to the database | Created with a new key on the first start. Back it up with the database: without it Oblak can't reach existing Docker hosts |
+
+**Real Proxmox in Docker:** copy `proxmox.env.example` to `proxmox.env`, fill it in, and run `docker compose -f compose.yaml -f compose.pve.yaml up --build`. Setting up the template and the API token is in [deploy/README.md](deploy/README.md).
 
 ### Demo tips
 
 - **Pull images before the demo** (`docker pull nginx:alpine`). Oblak pulls an image only if it isn't on the machine yet, so a first pull on slow Wi-Fi can leave a Deployment in "v pripravi" for minutes. Already-present images start in about a second.
 - **No Docker?** Run `OBLAK_RUNTIME=fake ./oblak`. Everything works, but nothing really runs, and the header shows a "testni način" badge. Oblak also falls back to this automatically when Docker isn't reachable.
 - **Showing a failure:** an image that doesn't exist (e.g. `oblak-test/nope:1`) fails with Docker's error message. In fake mode, any image name containing `fail` does the same.
-- **Docker hosts in fake mode:** creating one takes about 20 seconds (simulated clone, boot and guest agent). A name containing `fail` makes provisioning fail; `noagent` makes it time out waiting for the guest agent.
+- **Docker hosts in fake mode:** creating one takes about 20 seconds (simulated clone, boot and guest agent). A name containing `fail` makes provisioning fail; `noagent` makes it time out waiting for the guest agent; `nodhcp` makes it time out waiting for an IP address.
 - **Showing crash detection:** `docker kill oblak-<id>` and, within about 10 s, the Deployment turns to "napaka".
 - **Everything is local-only.** The panel and Deployments (ports 20000–20999) listen on `127.0.0.1`, so nothing is reachable from other machines, even on shared Wi-Fi ([ADR-0004](docs/adr/0004-local-only.md)). Containers are named `oblak-<id>` and labelled `oblak.deployment=<id>`.
 

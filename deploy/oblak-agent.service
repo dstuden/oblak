@@ -12,8 +12,13 @@ Restart=on-failure
 RestartSec=2
 # Runs as root: it drives the Docker socket, which is root-equivalent anyway.
 # Acceptable only because the VM belongs to one User (ADR-0006).
+# systemd creates both directories before the agent starts:
+# /var/lib/oblak-agent for its certificate, /etc/oblak-agent for the token
+# Oblak writes through the guest agent, which can't create directories.
 StateDirectory=oblak-agent
 StateDirectoryMode=0700
+ConfigurationDirectory=oblak-agent
+ConfigurationDirectoryMode=0700
 
 [Install]
 WantedBy=multi-user.target

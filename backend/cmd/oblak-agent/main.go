@@ -20,6 +20,7 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
@@ -54,6 +55,12 @@ func run() error {
 	cert, fingerprint, err := agentserver.LoadOrCreateCert(stateDir)
 	if err != nil {
 		return err
+	}
+	// Oblak writes the token through the guest agent, which can't create
+	// directories. The systemd unit creates this one too; this covers
+	// running the agent without it.
+	if err := os.MkdirAll(filepath.Dir(tokenFile), 0o700); err != nil {
+		return fmt.Errorf("create the token's directory: %w", err)
 	}
 
 	publishIP, err := netip.ParseAddr(env("OBLAK_AGENT_PUBLISH_IP", "0.0.0.0"))

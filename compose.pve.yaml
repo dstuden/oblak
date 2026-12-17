@@ -1,0 +1,12 @@
+# Oblak with a real Proxmox VE instead of the fake (ADR-0009):
+#   cp proxmox.env.example proxmox.env    # then fill it in
+#   docker compose -f compose.yaml -f compose.pve.yaml up --build
+#
+# Docker hosts get real VMs, and Oblak talks to their Docker agents on port
+# 7070, so this machine must be able to reach the tenant network.
+services:
+  oblak:
+    environment:
+      OBLAK_PROXMOX: pve
+    env_file:
+      - proxmox.env # holds the token secret: keep it out of git
