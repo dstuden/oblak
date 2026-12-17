@@ -62,6 +62,7 @@ func NewHandler(deps Deps) http.Handler {
 	mux.HandleFunc("GET /api/hosts", s.requireUser(s.listHosts))
 	mux.HandleFunc("POST /api/hosts", s.requireUser(s.createHost))
 	mux.HandleFunc("GET /api/hosts/{id}", s.requireUser(s.getHost))
+	mux.HandleFunc("GET /api/hosts/{id}/deployments", s.requireUser(s.listHostDeployments))
 	mux.HandleFunc("POST /api/hosts/{id}/start", s.requireUser(s.hostActionHandler(s.Hosts.Start)))
 	mux.HandleFunc("POST /api/hosts/{id}/stop", s.requireUser(s.hostActionHandler(s.Hosts.Stop)))
 	mux.HandleFunc("POST /api/hosts/{id}/reboot", s.requireUser(s.hostActionHandler(s.Hosts.Reboot)))

@@ -25,7 +25,9 @@ import {
   usePlans,
   type Deployment,
 } from '../api/deployments';
+import { useHostOf } from '../api/hosts';
 import { useProject } from '../api/projects';
+import { HostStatusBadge } from '../components/HostStatusBadge';
 import { LogViewer } from '../components/LogViewer';
 import { StatusBadge } from '../components/StatusBadge';
 import { deploymentUrl, formatDate, formatPlanSpecs, formatPrice } from '../format';
@@ -52,12 +54,13 @@ export function DeploymentDetailPage() {
 function DeploymentView({ d }: { d: Deployment }) {
   const project = useProject(d.projectId);
   const plan = usePlans().data?.find((p) => p.id === d.planId);
+  const host = useHostOf(d.hostId).data;
   const action = useDeploymentAction(d);
   const remove = useDeleteDeployment(d);
   const navigate = useNavigate();
   const [confirming, { open, close }] = useDisclosure(false);
 
-  const url = deploymentUrl(d);
+  const url = deploymentUrl(d, host?.ip);
   const busy = d.status === 'pending' || action.isPending;
   const env = d.source.type === 'image' ? Object.entries(d.source.env ?? {}) : [];
 
@@ -115,9 +118,14 @@ function DeploymentView({ d }: { d: Deployment }) {
           {busyOr(action.error, 'Dejanje ni uspelo.')}
         </Alert>
       )}
-      {d.status === 'pending' && (
-        <Alert color="blue">Namestitev se pripravlja: prenašamo sliko in zaganjamo kontejner …</Alert>
-      )}
+      {d.status === 'pending' &&
+        (host?.status === 'provisioning' ? (
+          <Alert color="blue">
+            Čakamo, da se pripravi Docker strežnik <b>{host.name}</b>. Nato prenesemo sliko in zaženemo kontejner.
+          </Alert>
+        ) : (
+          <Alert color="blue">Namestitev se pripravlja: prenašamo sliko in zaganjamo kontejner …</Alert>
+        ))}
       {d.status === 'failed' && d.error && (
         <Alert color="red" title="Namestitev ni uspela">
           <Text size="sm" ff="monospace">
@@ -147,18 +155,33 @@ function DeploymentView({ d }: { d: Deployment }) {
               <Text>Compose datoteka</Text>
             )}
           </Info>
-          <Info label="Paket">
-            {plan ? (
-              <Text>
-                {plan.name} · {formatPrice(plan.priceEurCents)}/mesec
-                <Text span size="xs" c="dimmed" display="block">
-                  {formatPlanSpecs(plan)}
+          {d.hostId !== null ? (
+            <Info label="Docker strežnik">
+              {host ? (
+                <Group gap={6}>
+                  <Anchor component={Link} to={`/hosts/${host.id}`}>
+                    {host.name}
+                  </Anchor>
+                  {host.status !== 'running' && <HostStatusBadge status={host.status} />}
+                </Group>
+              ) : (
+                <Text c="dimmed">…</Text>
+              )}
+            </Info>
+          ) : (
+            <Info label="Paket">
+              {plan ? (
+                <Text>
+                  {plan.name} · {formatPrice(plan.priceEurCents)}/mesec
+                  <Text span size="xs" c="dimmed" display="block">
+                    {formatPlanSpecs(plan)} · teče lokalno
+                  </Text>
                 </Text>
-              </Text>
-            ) : (
-              <Text>{d.planId}</Text>
-            )}
-          </Info>
+              ) : (
+                <Text>{d.planId}</Text>
+              )}
+            </Info>
+          )}
           <Info label="Ustvarjena">
             <Text>{formatDate(d.createdAt)}</Text>
           </Info>
@@ -166,7 +189,8 @@ function DeploymentView({ d }: { d: Deployment }) {
 
         {d.source.type === 'image' && (
           <Text size="sm" c="dimmed" mt="md">
-            Vrata {d.hostPort} na strežniku → vrata {d.source.containerPort} v kontejnerju
+            Vrata {d.hostPort} na {d.hostId !== null ? 'Docker strežniku' : 'strežniku'} → vrata {d.source.containerPort} v
+            kontejnerju
           </Text>
         )}
 

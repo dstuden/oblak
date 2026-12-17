@@ -1,11 +1,37 @@
-import { Alert, Anchor, Breadcrumbs, Button, Card, Code, Group, Loader, Modal, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import {
+  Alert,
+  Anchor,
+  Breadcrumbs,
+  Button,
+  Card,
+  Code,
+  Group,
+  Loader,
+  Modal,
+  SimpleGrid,
+  Stack,
+  Table,
+  Text,
+  Title,
+  Tooltip,
+} from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { isApiError } from '../api/client';
-import { isBusy, useDeleteHost, useHost, useHostAction, useHostPlans, type Host } from '../api/hosts';
+import {
+  isBusy,
+  useDeleteHost,
+  useHost,
+  useHostAction,
+  useHostDeployments,
+  useHostPlans,
+  type Host,
+} from '../api/hosts';
+import { useProjects } from '../api/projects';
 import { HostStatusBadge } from '../components/HostStatusBadge';
-import { formatDate, formatHostPlanSpecs, formatPrice } from '../format';
+import { StatusBadge } from '../components/StatusBadge';
+import { deploymentUrl, formatDate, formatHostPlanSpecs, formatPrice, sourceLabel } from '../format';
 
 export function HostDetailPage() {
   const id = Number(useParams().id);
@@ -34,6 +60,8 @@ function HostView({ h }: { h: Host }) {
   const remove = useDeleteHost(h);
   const navigate = useNavigate();
   const [confirming, { open, close }] = useDisclosure(false);
+  const deployments = useHostDeployments(h.id).data;
+  const hasDeployments = (deployments?.length ?? 0) > 0;
 
   const busy = isBusy(h.status) || action.isPending;
 
@@ -77,9 +105,22 @@ function HostView({ h }: { h: Host }) {
               </Button>
             </>
           )}
-          <Button color="red" variant="light" disabled={busy} onClick={open}>
-            Izbriši
-          </Button>
+          <Tooltip
+            label="Najprej izbrišite namestitve na tem strežniku."
+            disabled={!hasDeployments}
+            withArrow
+          >
+            {/* data-disabled, not disabled: a disabled button gets no hover, so the tooltip wouldn't show. */}
+            <Button
+              color="red"
+              variant="light"
+              disabled={busy}
+              data-disabled={hasDeployments || undefined}
+              onClick={(e) => (hasDeployments ? e.preventDefault() : open())}
+            >
+              Izbriši
+            </Button>
+          </Tooltip>
         </Group>
       </Group>
 
@@ -127,12 +168,7 @@ function HostView({ h }: { h: Host }) {
         </SimpleGrid>
       </Card>
 
-      <Card withBorder bg="gray.0">
-        <Text fw={500}>Namestitve na tem strežniku</Text>
-        <Text size="sm" c="dimmed">
-          Kmalu: pri novi namestitvi boste izbrali, ali naj teče na tem strežniku ali na novem.
-        </Text>
-      </Card>
+      <HostDeployments host={h} />
 
       <Modal opened={confirming} onClose={close} title="Izbriši Docker strežnik">
         <Stack>
@@ -159,6 +195,67 @@ function HostView({ h }: { h: Host }) {
   );
 }
 
+function HostDeployments({ host }: { host: Host }) {
+  const deployments = useHostDeployments(host.id);
+  const projects = useProjects().data ?? [];
+  const navigate = useNavigate();
+
+  return (
+    <Stack gap="xs">
+      <Title order={4}>Namestitve na tem strežniku</Title>
+      {deployments.isPending && <Loader size="sm" />}
+      {deployments.data?.length === 0 && (
+        <Card withBorder>
+          <Text size="sm" c="dimmed">
+            Na tem strežniku še ni namestitev. Ko ustvarite novo namestitev v kateremkoli projektu, izberite ta strežnik.
+          </Text>
+        </Card>
+      )}
+      {deployments.data && deployments.data.length > 0 && (
+        <Card withBorder p={0}>
+          <Table highlightOnHover verticalSpacing="sm">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Ime</Table.Th>
+                <Table.Th>Stanje</Table.Th>
+                <Table.Th>Projekt</Table.Th>
+                <Table.Th>Vir</Table.Th>
+                <Table.Th>Naslov</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {deployments.data.map((d) => {
+                const url = deploymentUrl(d, host.ip);
+                return (
+                  <Table.Tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/deployments/${d.id}`)}>
+                    <Table.Td fw={500}>{d.name}</Table.Td>
+                    <Table.Td>
+                      <StatusBadge status={d.status} />
+                    </Table.Td>
+                    <Table.Td>{projects.find((p) => p.id === d.projectId)?.name ?? '…'}</Table.Td>
+                    <Table.Td ff="monospace" fz="sm">
+                      {sourceLabel(d)}
+                    </Table.Td>
+                    <Table.Td>
+                      {url && d.status === 'running' ? (
+                        <Anchor href={url} target="_blank" rel="noreferrer" inherit onClick={(e) => e.stopPropagation()}>
+                          {url.replace(/^https?:\/\//, '')}
+                        </Anchor>
+                      ) : (
+                        <Text c="dimmed">—</Text>
+                      )}
+                    </Table.Td>
+                  </Table.Tr>
+                );
+              })}
+            </Table.Tbody>
+          </Table>
+        </Card>
+      )}
+    </Stack>
+  );
+}
+
 function Info({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
@@ -171,6 +268,7 @@ function Info({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function actionErrorMessage(err: Error) {
+  if (isApiError(err, 409) && err.message.includes('deployments')) return 'Najprej izbrišite namestitve na tem strežniku.';
   if (isApiError(err, 409)) return 'Strežnik je trenutno zaseden. Poskusite čez trenutek.';
   if (isApiError(err, 502)) return 'Dejanje na strežniku ni uspelo. Poskusite znova.';
   return 'Dejanje ni uspelo.';

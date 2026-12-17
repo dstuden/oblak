@@ -1,5 +1,7 @@
 # Oblak is local-only
 
+_For Deployments on Docker hosts, superseded by [ADR-0008](0008-deployments-run-on-docker-hosts.md): they are published on the host VM's own network. Oblak's own machine and local Deployments stay local-only._
+
 The panel listens on `127.0.0.1:8080` by default, and Deployments' ports are always published on `127.0.0.1`. Nothing is reachable from other machines. Oblak is a single-machine demo with open registration, plain HTTP, a default `admin`/`admin` password and arbitrary user-chosen images. Exposed on a shared network, it would let anyone run code inside that network. There is no need to expose it, so we don't.
 
 ## Consequences

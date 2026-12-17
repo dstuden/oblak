@@ -9,6 +9,7 @@ import (
 
 	"oblak/internal/auth"
 	"oblak/internal/deployments"
+	"oblak/internal/hosts"
 	"oblak/internal/plans"
 	"oblak/internal/projects"
 	"oblak/internal/runtime"
@@ -36,7 +37,8 @@ type deploymentJSON struct {
 	Name      string             `json:"name"`
 	Source    sourceJSON         `json:"source"`
 	HostPort  *int               `json:"hostPort"` // null for Compose Deployments
-	PlanID    string             `json:"planId"`
+	HostID    *int64             `json:"hostId"`   // the Docker host; null for a local Deployment
+	PlanID    string             `json:"planId"`   // empty on a Docker host: the host's Plan applies
 	Status    deployments.Status `json:"status"`
 	Error     string             `json:"error"`
 	CreatedAt time.Time          `json:"createdAt"`
@@ -61,6 +63,9 @@ func toDeploymentJSON(d deployments.Deployment) deploymentJSON {
 	}
 	if d.HostPort != 0 {
 		out.HostPort = &d.HostPort
+	}
+	if d.HostID != 0 {
+		out.HostID = &d.HostID
 	}
 	return out
 }
@@ -87,17 +92,30 @@ func (s *server) createDeployment(w http.ResponseWriter, r *http.Request, user a
 	if !ok {
 		return
 	}
+	// Where it runs: hostId (an existing Docker host), newHost (create one), or
+	// neither, with planId: a local Deployment (development and tests).
 	var in struct {
-		Name   string     `json:"name"`
-		PlanID string     `json:"planId"`
-		Source sourceJSON `json:"source"`
+		Name    string     `json:"name"`
+		Source  sourceJSON `json:"source"`
+		HostID  int64      `json:"hostId"`
+		NewHost *struct {
+			Name   string `json:"name"`
+			PlanID string `json:"planId"`
+		} `json:"newHost"`
+		PlanID string `json:"planId"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
+	var newHost *hosts.CreateInput
+	if in.NewHost != nil {
+		newHost = &hosts.CreateInput{Name: in.NewHost.Name, PlanID: in.NewHost.PlanID}
+	}
 	d, err := s.Deployments.Create(r.Context(), user, projectID, deployments.CreateInput{
-		Name:   in.Name,
-		PlanID: in.PlanID,
+		Name:    in.Name,
+		HostID:  in.HostID,
+		NewHost: newHost,
+		PlanID:  in.PlanID,
 		Source: deployments.Source{
 			Type:          in.Source.Type,
 			Image:         in.Source.Image,

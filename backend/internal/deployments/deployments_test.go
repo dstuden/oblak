@@ -47,7 +47,7 @@ func newFixture(t *testing.T) fixture {
 
 	rt := fake.New()
 	rt.DeployDelay = 0
-	svc := deployments.NewService(st, st, rt)
+	svc := deployments.NewService(st, st, rt, nil)
 	t.Cleanup(svc.Wait)
 	projSvc := projects.NewService(st, svc)
 	project, err := projSvc.Create(ctx, ana, "Blog")
@@ -359,7 +359,7 @@ func TestCloseCancelsDeployAndRestartRecovers(t *testing.T) {
 	}
 
 	// "Next start": a fresh service over the same database.
-	next := deployments.NewService(f.st, f.st, f.rt)
+	next := deployments.NewService(f.st, f.st, f.rt, nil)
 	if err := next.RecoverInterrupted(ctx); err != nil {
 		t.Fatal(err)
 	}

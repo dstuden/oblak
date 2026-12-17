@@ -81,6 +81,8 @@ type Store interface {
 	// Oblak needs to reach its Docker agent: the token and the certificate fingerprint.
 	SetHostReady(ctx context.Context, id int64, ip, agentToken, agentCertSHA256 string) error
 	DeleteHost(ctx context.Context, id int64) error
+	// CountDeploymentsOnHost counts the Deployments that run on the Docker host.
+	CountDeploymentsOnHost(ctx context.Context, id int64) (int, error)
 }
 
 var (
@@ -89,6 +91,8 @@ var (
 	ErrBusy      = errors.New("docker host is busy, try again in a moment")
 	// ErrActionFailed wraps a start, stop or reboot that Proxmox didn't carry out.
 	ErrActionFailed = errors.New("the action failed on the server")
+	// ErrHasDeployments refuses to delete a Docker host that Deployments still run on.
+	ErrHasDeployments = errors.New("this docker host still has deployments; delete them first")
 )
 
 // ValidationError is returned for bad input; its message is safe to show to users.
@@ -171,6 +175,12 @@ func (s *Service) Get(ctx context.Context, actor auth.User, id int64) (Host, err
 		return Host{}, ErrNotFound
 	}
 	return h, nil
+}
+
+// Lookup returns the Docker host without an access check. For other services'
+// background jobs, which have no actor; never for answering a request.
+func (s *Service) Lookup(ctx context.Context, id int64) (Host, error) {
+	return s.store.HostByID(ctx, id)
 }
 
 // Usage summarises a User's Docker hosts.

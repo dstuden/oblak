@@ -109,8 +109,8 @@ func TestImageLifecycle(t *testing.T) {
 	}
 	for _, bindings := range hc.PortBindings {
 		for _, b := range bindings {
-			if b.HostIP != publishIP {
-				t.Errorf("port published on %v, want %v only", b.HostIP, publishIP)
+			if b.HostIP != loopback {
+				t.Errorf("port published on %v, want %v only", b.HostIP, loopback)
 			}
 		}
 	}

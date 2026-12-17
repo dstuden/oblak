@@ -23,9 +23,14 @@ export function formatHostPlanSpecs(p: HostPlan): string {
   return `${p.cores} vCPU · ${mem} RAM · ${p.diskGb} GB diska`;
 }
 
-/** The address a running Image Deployment is reachable at, on the host serving Oblak. */
-export function deploymentUrl(d: Deployment): string | null {
+/**
+ * The address a running Image Deployment is reachable at: on its Docker host's
+ * IP (ADR-0008), or, for a local Deployment, on the machine serving Oblak.
+ * Null while the host's IP isn't known yet.
+ */
+export function deploymentUrl(d: Deployment, hostIp?: string): string | null {
   if (d.hostPort === null) return null;
+  if (d.hostId !== null) return hostIp ? `http://${hostIp}:${d.hostPort}` : null;
   return `${window.location.protocol}//${window.location.hostname}:${d.hostPort}`;
 }
 

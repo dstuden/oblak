@@ -109,7 +109,7 @@ type Runtime interface {
 | POST | `/projects` | `{name}` |
 | GET  | `/projects/{id}` | project + its deployments |
 | DELETE | `/projects/{id}` | cascades |
-| POST | `/projects/{id}/deployments` | `{name, planId, source: {type:"image", image, containerPort, env} \| {type:"compose", composeYaml}}` |
+| POST | `/projects/{id}/deployments` | `{name, source: {type:"image", image, containerPort, env} \| {type:"compose", composeYaml}}` plus where it runs: `hostId` (existing Docker host) or `newHost: {name, planId}`; with neither, `planId` makes a local Deployment (ADR-0008) |
 | GET  | `/deployments/{id}` | includes status, error, url |
 | POST | `/deployments/{id}/start` \| `/stop` \| `/restart` | |
 | DELETE | `/deployments/{id}` | |
@@ -119,8 +119,9 @@ type Runtime interface {
 | GET  | `/hosts` | own Docker hosts (ADR-0006) |
 | POST | `/hosts` | `{name, planId}`; 201, `provisioning`; the VM is created in the background |
 | GET  | `/hosts/{id}` | status, error, ip; never the Proxmox VM id or the agent token |
+| GET  | `/hosts/{id}/deployments` | Deployments on that Docker host (ADR-0008) |
 | POST | `/hosts/{id}/start` \| `/stop` \| `/reboot` | start on `failed` provisions again from scratch; 502 if Proxmox doesn't carry the action out |
-| DELETE | `/hosts/{id}` | 202, `deleting`; 404 once the VM is gone |
+| DELETE | `/hosts/{id}` | 202, `deleting`; 404 once the VM is gone; 409 while Deployments run on it |
 
 Errors: `{ "error": "message" }` with an appropriate status code.
 

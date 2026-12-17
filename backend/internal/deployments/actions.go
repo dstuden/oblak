@@ -68,7 +68,7 @@ func (s *Service) Logs(ctx context.Context, actor auth.User, id int64, tail int)
 		return "", err
 	}
 	logs, err := s.rt.Logs(ctx, d.ID, tail)
-	if errors.Is(err, runtime.ErrMissing) {
+	if errors.Is(err, runtime.ErrMissing) || errors.Is(err, runtime.ErrUnavailable) {
 		return "", nil
 	}
 	return logs, err
@@ -140,7 +140,7 @@ func (s *Service) runSync(ctx context.Context, d Deployment, onSuccess Status,
 func (s *Service) redeploy(d Deployment) Deployment {
 	s.setStatus(context.Background(), d.ID, StatusPending, "")
 	d.Status, d.Error = StatusPending, ""
-	s.background(d.ID, deployTimeout, func(ctx context.Context) {
+	s.background(d.ID, jobTimeout(d), func(ctx context.Context) {
 		if err := s.rt.Remove(ctx, d.ID); err != nil {
 			s.setStatus(ctx, d.ID, StatusFailed, err.Error())
 			return

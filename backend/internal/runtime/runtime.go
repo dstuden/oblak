@@ -3,6 +3,8 @@
 // The deployments package talks only to the Runtime interface. Implementations:
 //   - runtime/fake: in memory, for UI development, tests and demos without Docker
 //   - runtime/docker: real containers on this machine
+//   - runtime/agent: real containers on a Docker host, through its Docker agent (ADR-0007)
+//   - runtime/routing: sends each Deployment to its Docker host's Runtime (ADR-0008)
 //
 // A Runtime reports only whether a Deployment is running. It never decides
 // whether a stopped container "failed": the deployments package knows what
@@ -53,6 +55,11 @@ const (
 // ErrMissing is returned by Start, Stop and Logs when the Runtime knows nothing
 // about the Deployment.
 var ErrMissing = errors.New("deployment does not exist in the runtime")
+
+// ErrUnavailable is returned when the Deployment's Docker host isn't running
+// (stopped, failed, or being created or deleted), so nothing can be done
+// there right now.
+var ErrUnavailable = errors.New("the deployment's docker host is not running")
 
 // Runtime runs Deployments. Every method is keyed by Deployment id.
 type Runtime interface {

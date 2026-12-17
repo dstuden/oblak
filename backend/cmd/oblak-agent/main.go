@@ -7,6 +7,7 @@
 //	OBLAK_AGENT_TOKEN_FILE  token Oblak authenticates with (default /etc/oblak-agent/token)
 //	OBLAK_AGENT_STATE_DIR   where its key and certificate live (default /var/lib/oblak-agent)
 //	OBLAK_AGENT_RUNTIME     "docker" (default) or "fake" for testing without Docker
+//	OBLAK_AGENT_PUBLISH_IP  where Deployments' ports are published (default 0.0.0.0, ADR-0008)
 package main
 
 import (
@@ -16,6 +17,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"strconv"
@@ -54,7 +56,11 @@ func run() error {
 		return err
 	}
 
-	rt, closeRT, err := newRuntime(ctx, env("OBLAK_AGENT_RUNTIME", "docker"))
+	publishIP, err := netip.ParseAddr(env("OBLAK_AGENT_PUBLISH_IP", "0.0.0.0"))
+	if err != nil {
+		return fmt.Errorf("OBLAK_AGENT_PUBLISH_IP: %w", err)
+	}
+	rt, closeRT, err := newRuntime(ctx, env("OBLAK_AGENT_RUNTIME", "docker"), publishIP)
 	if err != nil {
 		return err
 	}
@@ -97,10 +103,12 @@ func run() error {
 // falls back to the fake on its own: on a Docker host a missing Docker engine
 // is an error to fix, not a demo mode, and a silent fallback would report
 // Deployments as running when nothing runs.
-func newRuntime(ctx context.Context, name string) (runtime.Runtime, func(), error) {
+func newRuntime(ctx context.Context, name string, publishIP netip.Addr) (runtime.Runtime, func(), error) {
 	switch name {
 	case "docker":
-		rt, err := docker.New(ctx)
+		// Unlike Oblak's local runtime, published on the VM's network: the
+		// Deployments must be reachable from outside the VM (ADR-0008).
+		rt, err := docker.New(ctx, docker.PublishOn(publishIP))
 		if err != nil {
 			return nil, nil, fmt.Errorf("connect to docker: %w", err)
 		}

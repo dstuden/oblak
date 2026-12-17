@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, apiFetchText } from './client';
-import { POLL_MS, POLL_PENDING_MS, deploymentKey, deploymentLogsKey, projectKey } from './keys';
+import { POLL_MS, POLL_PENDING_MS, deploymentKey, deploymentLogsKey, hostsKey, projectKey } from './keys';
 
 export type DeploymentStatus = 'pending' | 'running' | 'stopped' | 'failed';
 
@@ -15,6 +15,9 @@ export interface Deployment {
   source: Source;
   /** null for Compose Deployments. */
   hostPort: number | null;
+  /** The Docker host it runs on; null for a local Deployment (from before Docker hosts). */
+  hostId: number | null;
+  /** Local Deployments only; on a Docker host the host's Plan applies. */
   planId: string;
   status: DeploymentStatus;
   error: string;
@@ -29,11 +32,10 @@ export interface Plan {
   priceEurCents: number;
 }
 
-export interface CreateDeploymentInput {
-  name: string;
-  planId: string;
-  source: Source;
-}
+/** Where a new Deployment runs: an existing Docker host, or a new one created with it. */
+export type HostTarget = { hostId: number } | { newHost: { name: string; planId: string } };
+
+export type CreateDeploymentInput = { name: string; source: Source } & HostTarget;
 
 export type DeploymentAction = 'start' | 'stop' | 'restart';
 
@@ -68,7 +70,11 @@ export function useCreateDeployment(projectId: number) {
       apiFetch<Deployment>(`/projects/${projectId}/deployments`, { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: (d) => {
       qc.setQueryData(deploymentKey(d.id), d);
-      return qc.invalidateQueries({ queryKey: projectKey(projectId) });
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: projectKey(projectId) }),
+        // A new Docker host may have been created, and the host's list changed.
+        qc.invalidateQueries({ queryKey: hostsKey }),
+      ]);
     },
   });
 }
@@ -94,7 +100,10 @@ export function useDeleteDeployment(d: Deployment) {
     mutationFn: () => apiFetch<void>(`/deployments/${d.id}`, { method: 'DELETE' }),
     onSuccess: () => {
       qc.removeQueries({ queryKey: deploymentKey(d.id) });
-      return qc.invalidateQueries({ queryKey: projectKey(d.projectId) });
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: projectKey(d.projectId) }),
+        qc.invalidateQueries({ queryKey: hostsKey }),
+      ]);
     },
   });
 }
