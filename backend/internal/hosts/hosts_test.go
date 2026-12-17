@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"oblak/internal/agentapi"
 	"oblak/internal/auth"
 	"oblak/internal/hosts"
 	"oblak/internal/proxmox"
@@ -121,12 +122,52 @@ func TestProvisioningBuildsTheVM(t *testing.T) {
 	if want := "oblak-h" + strconv.FormatInt(h.ID, 10) + "-web-server"; st.Name != want {
 		t.Fatalf("VM name = %q, want %q", st.Name, want)
 	}
-	token, err := f.px.AgentReadFile(ctx, h.VMID, "/etc/oblak-agent/token")
+	token, err := f.px.AgentReadFile(ctx, h.VMID, agentapi.TokenPath)
 	if err != nil || string(token) != h.AgentToken {
 		t.Fatalf("agent token on the VM = %q, %v; want the stored token", token, err)
 	}
+	// The pinned fingerprint is the one of the certificate on the VM.
+	certPEM, err := f.px.AgentReadFile(ctx, h.VMID, agentapi.CertPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fp, _ := agentapi.FingerprintPEM(certPEM); h.AgentCertSHA256 == "" || h.AgentCertSHA256 != fp {
+		t.Fatalf("stored fingerprint = %q, want %q", h.AgentCertSHA256, fp)
+	}
 	if vms := f.userVMs(t); len(vms) != 1 || vms[0].Pool != "oblak" {
 		t.Fatalf("VMs = %+v, want one in pool oblak", vms)
+	}
+}
+
+func TestEveryHostHasItsOwnAgentCertificate(t *testing.T) {
+	f := newFixture(t)
+	a := f.create(t, f.ana, "web", "host-s")
+	b := f.create(t, f.ana, "db", "host-s")
+	if a.AgentCertSHA256 == b.AgentCertSHA256 {
+		t.Fatal("two Docker hosts share one agent certificate")
+	}
+}
+
+func TestTemplateWithoutAgentFailsClearly(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	// A template someone forgot to install oblak-agent in.
+	f.px.AddTemplate(pxfake.Template{ID: 9100, Name: "tpl-no-agent", Cores: 1, MemoryMB: 1024, DiskGB: 20})
+	svc := hosts.NewService(f.st, f.px, hosts.Settings{Template: 9100, Pool: "oblak", Bridge: "vmbr1"})
+	svc.PollInterval, svc.BootTimeout = time.Millisecond, 30*time.Millisecond
+	t.Cleanup(svc.Wait)
+
+	h, err := svc.Create(ctx, f.ana, hosts.CreateInput{Name: "web", PlanID: "host-s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.Wait()
+	h, _ = svc.Get(ctx, f.ana, h.ID)
+	if h.Status != hosts.StatusFailed || !strings.Contains(h.Error, "oblak-agent installed") {
+		t.Fatalf("docker host = %+v, want failed pointing at the missing agent", h)
+	}
+	if vms := f.userVMs(t); len(vms) != 0 {
+		t.Fatalf("VMs left behind: %+v", vms)
 	}
 }
 

@@ -36,6 +36,10 @@ _Avoid_: State, health
 A dedicated virtual machine that belongs to one User and runs their Deployments' containers. Oblak creates it on Proxmox from a template, and its Plan sets the machine's size. The User sees that it is their own machine and chooses, for each new Deployment, whether it goes on an existing Docker host or a new one (ADR-0006).
 _Avoid_: VM, server, machine, node, instance
 
+**Docker agent**:
+The small program on every Docker host that runs Deployments on that host's own Docker engine, on Oblak's behalf. Oblak reaches it over TLS and trusts only the certificate it recorded during provisioning (ADR-0007). Users never see it.
+_Avoid_: Daemon, worker, node agent
+
 **Host status**:
 The lifecycle state of a Docker host: provisioning, running, stopped, failed or deleting.
 _Avoid_: State, health

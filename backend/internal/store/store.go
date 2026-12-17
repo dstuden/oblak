@@ -36,7 +36,40 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
+	if err := migrate(ctx, db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	return &Store{db: db}, nil
+}
+
+// columnsAdded lists columns added to a table after it first shipped.
+// schema.sql's CREATE TABLE IF NOT EXISTS gives them to new databases; an
+// existing table never runs that CREATE again, so migrate adds them there.
+// Only append here, and only nullable columns or ones with a DEFAULT.
+var columnsAdded = []struct{ table, column, definition string }{
+	{"hosts", "agent_cert_sha256", "TEXT NOT NULL DEFAULT ''"},
+}
+
+// migrate adds every column from columnsAdded that the database lacks. It's
+// safe to run on every start.
+func migrate(ctx context.Context, db *sql.DB) error {
+	for _, c := range columnsAdded {
+		var n int
+		err := db.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, c.table, c.column).Scan(&n)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		// Identifiers can't be bound as parameters; these come from the list above, never from input.
+		if _, err := db.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, c.table, c.column, c.definition)); err != nil {
+			return fmt.Errorf("add %s.%s: %w", c.table, c.column, err)
+		}
+	}
+	return nil
 }
 
 func (s *Store) Close() error {

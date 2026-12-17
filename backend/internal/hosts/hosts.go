@@ -51,6 +51,10 @@ type Host struct {
 	// AgentToken authenticates Oblak to the Docker agent on the VM.
 	// Stored in plain text for now; see ADR-0006.
 	AgentToken string
+	// AgentCertSHA256 is the fingerprint of the Docker agent's certificate,
+	// read during provisioning. Oblak trusts the agent only if it presents
+	// exactly this certificate (ADR-0007).
+	AgentCertSHA256 string
 
 	CreatedAt time.Time
 }
@@ -73,8 +77,9 @@ type Store interface {
 	UpdateHostStatus(ctx context.Context, id int64, status Status, errMsg string) error
 	// SetHostVM records the Docker host's VM id; 0 clears it.
 	SetHostVM(ctx context.Context, id int64, vmid proxmox.VMID) error
-	// SetHostReady marks the Docker host running with its address and agent token.
-	SetHostReady(ctx context.Context, id int64, ip, agentToken string) error
+	// SetHostReady marks the Docker host running, with its address and what
+	// Oblak needs to reach its Docker agent: the token and the certificate fingerprint.
+	SetHostReady(ctx context.Context, id int64, ip, agentToken, agentCertSHA256 string) error
 	DeleteHost(ctx context.Context, id int64) error
 }
 
@@ -104,9 +109,6 @@ const (
 	provisionTimeout = 15 * time.Minute
 	deleteTimeout    = 10 * time.Minute
 	actionTimeout    = 2 * time.Minute
-
-	// agentTokenPath is where the Docker agent reads its token on the VM.
-	agentTokenPath = "/etc/oblak-agent/token"
 )
 
 // Service implements the Docker host use cases.

@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS deployments (
 
 -- Docker hosts: one User's dedicated VMs (ADR-0006). vmid is NULL until
 -- provisioning takes a Proxmox VM id. agent_token is plain text for now.
+-- agent_cert_sha256 is the pinned Docker agent certificate (ADR-0007); it was
+-- added after the table, so store.migrate adds it to older databases.
 CREATE TABLE IF NOT EXISTS hosts (
     id          INTEGER PRIMARY KEY,
     user_id     INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -55,6 +57,7 @@ CREATE TABLE IF NOT EXISTS hosts (
     vmid        INTEGER UNIQUE,
     ip          TEXT    NOT NULL DEFAULT '',
     agent_token TEXT    NOT NULL DEFAULT '',
+    agent_cert_sha256 TEXT NOT NULL DEFAULT '',
     created_at  INTEGER NOT NULL,
     UNIQUE (user_id, name)
 );
