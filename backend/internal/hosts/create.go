@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -164,6 +165,9 @@ func (s *Service) buildVM(ctx context.Context, h *Host) (readyVM, error) {
 		return none, err
 	}
 	if err := s.px.AgentWriteFile(ctx, h.VMID, agentapi.TokenPath, []byte(token)); err != nil {
+		if errors.Is(err, proxmox.ErrFileNotFound) {
+			return none, fmt.Errorf("write agent token: %s doesn't exist in the VM; the template's oblak-agent.service must create it (ConfigurationDirectory=oblak-agent, see deploy/README.md)", path.Dir(agentapi.TokenPath))
+		}
 		return none, fmt.Errorf("write agent token: %w", err)
 	}
 	return readyVM{ip: ip, token: token, certSHA256: certSHA256}, nil
@@ -211,6 +215,7 @@ func (s *Service) cloneTemplate(ctx context.Context, h *Host) (proxmox.TaskID, e
 			NewID:    vmid,
 			Name:     vmName(h.ID, h.Name),
 			Pool:     s.cfg.Pool,
+			Storage:  s.cfg.Storage,
 		})
 		if errors.Is(err, proxmox.ErrConflict) {
 			lastErr = err
@@ -221,20 +226,59 @@ func (s *Service) cloneTemplate(ctx context.Context, h *Host) (proxmox.TaskID, e
 	return "", lastErr
 }
 
-// vmAddress returns the VM's first non-loopback IPv4 address.
+// vmAddress waits until the VM has an address on the tenant network and
+// returns it. The guest agent can answer before DHCP has finished, so an
+// empty list at first is normal.
 func (s *Service) vmAddress(ctx context.Context, vmid proxmox.VMID) (string, error) {
-	ifaces, err := s.px.AgentInterfaces(ctx, vmid)
-	if err != nil {
-		return "", fmt.Errorf("read network interfaces: %w", err)
+	addrCtx, cancel := context.WithTimeout(ctx, s.BootTimeout)
+	defer cancel()
+	for {
+		ifaces, err := s.px.AgentInterfaces(addrCtx, vmid)
+		switch {
+		case err == nil:
+			if ip, ok := tenantAddress(ifaces); ok {
+				return ip, nil
+			}
+		case !errors.Is(err, proxmox.ErrAgentNotRunning):
+			return "", fmt.Errorf("read network interfaces: %w", err)
+		}
+		if err := sleep(addrCtx, s.PollInterval); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+				return "", fmt.Errorf("the VM got no IPv4 address within %s; is DHCP running on the tenant network?", s.BootTimeout)
+			}
+			return "", err
+		}
 	}
+}
+
+// containerInterfaces are the name prefixes of interfaces that Docker (and
+// k3s, later) create inside the VM. Their addresses are private to the VM.
+var containerInterfaces = []string{"docker", "br-", "veth", "cni", "flannel", "cali", "virbr"}
+
+// tenantAddress picks the VM's own IPv4 address from the guest agent's list:
+// not loopback, not link-local, and not on a bridge Docker made, whose
+// 172.17.0.1 would otherwise look just as good as the real address.
+func tenantAddress(ifaces []proxmox.NetInterface) (string, bool) {
 	for _, iface := range ifaces {
+		if iface.Name == "lo" || hasAnyPrefix(iface.Name, containerInterfaces) {
+			continue
+		}
 		for _, p := range iface.Addresses {
-			if a := p.Addr(); a.Is4() && !a.IsLoopback() {
-				return a.String(), nil
+			if a := p.Addr(); a.Is4() && !a.IsLoopback() && !a.IsLinkLocalUnicast() {
+				return a.String(), true
 			}
 		}
 	}
-	return "", errors.New("the VM has no IPv4 address")
+	return "", false
+}
+
+func hasAnyPrefix(s string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // destroyVM stops and deletes a VM. A VM that's already gone is not an error.

@@ -1,0 +1,5 @@
+{"data":{"result":[
+{"name":"lo","hardware-address":"00:00:00:00:00:00","ip-addresses":[{"ip-address":"127.0.0.1","ip-address-type":"ipv4","prefix":8},{"ip-address":"::1","ip-address-type":"ipv6","prefix":128}],"statistics":{"rx-bytes":1024,"tx-bytes":1024,"rx-packets":12,"tx-packets":12,"rx-errs":0,"tx-errs":0,"rx-dropped":0,"tx-dropped":0}},
+{"name":"eth0","hardware-address":"bc:24:11:12:34:56","ip-addresses":[{"ip-address":"10.20.0.15","ip-address-type":"ipv4","prefix":24},{"ip-address":"fe80::be24:11ff:fe12:3456","ip-address-type":"ipv6","prefix":64}],"statistics":{"rx-bytes":1520342,"tx-bytes":203984,"rx-packets":1500,"tx-packets":900,"rx-errs":0,"tx-errs":0,"rx-dropped":0,"tx-dropped":0}},
+{"name":"docker0","hardware-address":"02:42:9a:1b:2c:3d","ip-addresses":[{"ip-address":"172.17.0.1","ip-address-type":"ipv4","prefix":16}],"statistics":{"rx-bytes":0,"tx-bytes":0,"rx-packets":0,"tx-packets":0,"rx-errs":0,"tx-errs":0,"rx-dropped":0,"tx-dropped":0}}
+]}}

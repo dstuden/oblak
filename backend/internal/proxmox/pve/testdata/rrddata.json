@@ -1,0 +1,5 @@
+{"data":[
+{"time":1742770800},
+{"time":1742770860,"cpu":0.0215,"mem":1288490188,"maxmem":4294967296,"netin":1520.5,"netout":203.25,"disk":0,"maxdisk":42949672960,"diskread":0,"diskwrite":12.5},
+{"time":1742770920,"cpu":0.5,"mem":2147483648,"maxmem":4294967296,"netin":2048,"netout":512,"disk":0,"maxdisk":42949672960,"diskread":0,"diskwrite":0}
+]}

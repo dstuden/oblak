@@ -1,0 +1,7 @@
+{"data":[
+{"id":"qemu/105","type":"qemu","node":"pve","vmid":105,"name":"oblak-h3-api","status":"running","pool":"oblak","template":0,"maxmem":4294967296,"maxdisk":42949672960,"cpu":0.01,"maxcpu":2,"uptime":3725},
+{"id":"qemu/9001","type":"qemu","node":"pve","vmid":9001,"name":"oblak-docker-template","status":"stopped","template":1,"maxmem":2147483648,"maxdisk":10737418240,"cpu":0,"maxcpu":2,"uptime":0},
+{"id":"qemu/120","type":"qemu","node":"pve","vmid":120,"name":"jellyfin","status":"running","template":0,"maxmem":8589934592,"maxdisk":68719476736,"cpu":0.2,"maxcpu":4,"uptime":99999},
+{"id":"lxc/200","type":"lxc","node":"pve","vmid":200,"name":"dns","status":"running","template":0,"maxmem":536870912,"maxdisk":8589934592,"cpu":0.01,"maxcpu":1,"uptime":99999},
+{"id":"qemu/301","type":"qemu","node":"pve2","vmid":301,"name":"elsewhere","status":"stopped","template":0,"maxmem":1073741824,"maxdisk":10737418240,"cpu":0,"maxcpu":1,"uptime":0}
+]}

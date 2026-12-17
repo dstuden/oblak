@@ -11,6 +11,8 @@ import (
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
+
+	"oblak/internal/secret"
 )
 
 //go:embed schema.sql
@@ -19,10 +21,22 @@ var schema string
 // Store wraps the SQLite database.
 type Store struct {
 	db *sql.DB
+	// secrets encrypts agent tokens; nil stores them as plain text, which
+	// only tests do (ADR-0009).
+	secrets *secret.Box
+}
+
+// Option configures Open.
+type Option func(*Store)
+
+// WithSecrets encrypts secrets such as agent tokens with box. Open also
+// encrypts any that were stored as plain text before.
+func WithSecrets(box *secret.Box) Option {
+	return func(s *Store) { s.secrets = box }
 }
 
 // Open opens (or creates) the database file and applies the schema.
-func Open(ctx context.Context, path string) (*Store, error) {
+func Open(ctx context.Context, path string, opts ...Option) (*Store, error) {
 	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)", path)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -40,7 +54,15 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	return &Store{db: db}, nil
+	s := &Store{db: db}
+	for _, opt := range opts {
+		opt(s)
+	}
+	if err := s.sealPlaintextSecrets(ctx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("encrypt stored secrets: %w", err)
+	}
+	return s, nil
 }
 
 // columnsAdded lists columns added to a table after it first shipped.

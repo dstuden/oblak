@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -38,7 +39,7 @@ func (s *Store) CreateHost(ctx context.Context, h hosts.Host) (hosts.Host, error
 }
 
 func (s *Store) HostByID(ctx context.Context, id int64) (hosts.Host, error) {
-	h, err := scanHost(s.db.QueryRowContext(ctx, `SELECT `+hostColumns+` FROM hosts WHERE id = ?`, id))
+	h, err := s.scanHost(s.db.QueryRowContext(ctx, `SELECT `+hostColumns+` FROM hosts WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return hosts.Host{}, hosts.ErrNotFound
 	}
@@ -69,9 +70,13 @@ func (s *Store) SetHostVM(ctx context.Context, id int64, vmid proxmox.VMID) erro
 }
 
 func (s *Store) SetHostReady(ctx context.Context, id int64, ip, agentToken, agentCertSHA256 string) error {
-	_, err := s.db.ExecContext(ctx,
+	stored, err := s.seal(agentToken)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
 		`UPDATE hosts SET status = ?, error = '', ip = ?, agent_token = ?, agent_cert_sha256 = ? WHERE id = ?`,
-		hosts.StatusRunning, ip, agentToken, agentCertSHA256, id)
+		hosts.StatusRunning, ip, stored, agentCertSHA256, id)
 	return err
 }
 
@@ -89,7 +94,7 @@ func (s *Store) CountDeploymentsOnHost(ctx context.Context, id int64) (int, erro
 // HostForDeployment returns the Docker host a Deployment runs on; ok is false
 // for a local Deployment or one that doesn't exist.
 func (s *Store) HostForDeployment(ctx context.Context, deploymentID int64) (hosts.Host, bool, error) {
-	h, err := scanHost(s.db.QueryRowContext(ctx, `SELECT `+hostColumns+` FROM hosts
+	h, err := s.scanHost(s.db.QueryRowContext(ctx, `SELECT `+hostColumns+` FROM hosts
 		WHERE id = (SELECT host_id FROM deployments WHERE id = ?)`, deploymentID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return hosts.Host{}, false, nil
@@ -108,7 +113,7 @@ func (s *Store) queryHosts(ctx context.Context, query string, args ...any) ([]ho
 	defer rows.Close()
 	list := []hosts.Host{}
 	for rows.Next() {
-		h, err := scanHost(rows)
+		h, err := s.scanHost(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -117,7 +122,7 @@ func (s *Store) queryHosts(ctx context.Context, query string, args ...any) ([]ho
 	return list, rows.Err()
 }
 
-func scanHost(row scanner) (hosts.Host, error) {
+func (s *Store) scanHost(row scanner) (hosts.Host, error) {
 	var (
 		h         hosts.Host
 		vmid      sql.NullInt64
@@ -127,6 +132,9 @@ func scanHost(row scanner) (hosts.Host, error) {
 		&vmid, &h.IP, &h.AgentToken, &h.AgentCertSHA256, &createdAt)
 	if err != nil {
 		return hosts.Host{}, err
+	}
+	if h.AgentToken, err = s.open(h.AgentToken); err != nil {
+		return hosts.Host{}, fmt.Errorf("docker host %d: %w", h.ID, err)
 	}
 	h.VMID = proxmox.VMID(vmid.Int64)
 	h.CreatedAt = time.Unix(createdAt, 0)

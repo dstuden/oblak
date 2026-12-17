@@ -104,6 +104,7 @@ func (e *ValidationError) Error() string { return e.Msg }
 type Settings struct {
 	Template proxmox.VMID // the Docker host template to clone
 	Pool     string       // resource pool the API token may manage
+	Storage  string       // storage for the VMs' disks; "" = the template's
 	Bridge   string       // network bridge for the VMs' NIC
 	VLANTag  int          // VLAN of the tenant network; 0 = untagged
 	CIUser   string       // the cloud-init user on the VM

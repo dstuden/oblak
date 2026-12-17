@@ -12,6 +12,6 @@ The interface covers only the endpoints Oblak uses, not the whole Proxmox API. O
 ## Consequences
 
 - `proxmox/fake` imitates the behaviour Oblak depends on: every change is a task that takes `TaskDelay`, the VM is locked until it ends, the guest agent answers only after `BootDelay`, cloud-init applies on the next boot, and a failed clone leaves no VM behind. Its clock can be replaced, so tests control time.
-- Demo tricks, by VM name: `fail` makes the clone fail, `noagent` makes the guest agent never answer.
+- Demo tricks, by VM name: `fail` makes the clone fail, `noagent` makes the guest agent never answer, `nodhcp` leaves the VM without an IPv4 address.
 - Calls that change a VM return a task id and don't wait. Callers wait with `proxmox.WaitTask` and `proxmox.WaitAgent`, always with a context deadline.
-- The real HTTP client (`proxmox/pve`) must return the same sentinel errors (`ErrNotFound`, `ErrLocked`, ...) so callers behave the same against both.
+- The real HTTP client (`proxmox/pve`) must return the same sentinel errors (`ErrNotFound`, `ErrLocked`, ...) so callers behave the same against both. ADR-0009 describes it.

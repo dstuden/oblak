@@ -22,10 +22,12 @@ import (
 	"oblak/internal/projects"
 	"oblak/internal/proxmox"
 	pxfake "oblak/internal/proxmox/fake"
+	"oblak/internal/proxmox/pve"
 	"oblak/internal/runtime"
 	"oblak/internal/runtime/docker"
 	"oblak/internal/runtime/fake"
 	"oblak/internal/runtime/routing"
+	"oblak/internal/secret"
 	"oblak/internal/store"
 	"oblak/internal/web"
 )
@@ -46,7 +48,11 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	st, err := store.Open(ctx, cfg.DBPath)
+	secrets, err := loadSecrets(cfg)
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, cfg.DBPath, store.WithSecrets(secrets))
 	if err != nil {
 		return err
 	}
@@ -55,10 +61,14 @@ func run() error {
 	rt, closeRuntime := newRuntime(ctx, cfg)
 	defer closeRuntime()
 
-	px := newProxmox(cfg)
+	px, err := newProxmox(ctx, cfg)
+	if err != nil {
+		return err
+	}
 	hostSvc := hosts.NewService(st, px, hosts.Settings{
 		Template: proxmox.VMID(cfg.ProxmoxTemplate),
 		Pool:     cfg.ProxmoxPool,
+		Storage:  cfg.ProxmoxStorage,
 		Bridge:   cfg.ProxmoxBridge,
 		VLANTag:  cfg.ProxmoxVLAN,
 		CIUser:   "oblak",
@@ -141,12 +151,52 @@ func newRuntime(ctx context.Context, cfg config.Config) (runtime.Runtime, func()
 	return fake.New(), func() {}
 }
 
-// newProxmox picks the Proxmox client that creates Docker hosts' VMs. Only
-// the fake exists so far (config.Load rejects anything else); its VMs exist
-// only in memory and disappear when Oblak stops.
-func newProxmox(cfg config.Config) proxmox.Client {
-	slog.Warn("using the fake Proxmox client: docker hosts are simulated in memory and vanish on restart")
-	return pxfake.New()
+// newProxmox picks the Proxmox client that creates Docker hosts' VMs. The
+// fake's VMs exist only in memory and disappear when Oblak stops. The real
+// client is checked against Proxmox before Oblak starts, so a wrong token,
+// node or template stops it with a clear message instead of failing the
+// first Docker host.
+func newProxmox(ctx context.Context, cfg config.Config) (proxmox.Client, error) {
+	if cfg.Proxmox == config.ProxmoxFake {
+		slog.Warn("using the fake Proxmox client: docker hosts are simulated in memory and vanish on restart")
+		return pxfake.New(), nil
+	}
+
+	c, err := pve.New(pve.Config{
+		URL:         cfg.ProxmoxURL,
+		Node:        cfg.ProxmoxNode,
+		TokenID:     cfg.ProxmoxTokenID,
+		TokenSecret: cfg.ProxmoxTokenSecret,
+		Fingerprint: cfg.ProxmoxFingerprint,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if cfg.ProxmoxFingerprint == "" {
+		slog.Warn("OBLAK_PROXMOX_FINGERPRINT is empty: Proxmox's certificate must be trusted by the system's CAs")
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	v, err := c.Check(checkCtx, proxmox.VMID(cfg.ProxmoxTemplate))
+	if err != nil {
+		return nil, fmt.Errorf("check Proxmox at %s: %w", cfg.ProxmoxURL, err)
+	}
+	slog.Info("connected to proxmox", "version", v.Version, "node", cfg.ProxmoxNode, "template", cfg.ProxmoxTemplate)
+	return c, nil
+}
+
+// loadSecrets returns the box that encrypts agent tokens in the database
+// (ADR-0009). Losing the key file means Oblak can no longer reach existing
+// Docker hosts, so a new one is announced loudly.
+func loadSecrets(cfg config.Config) (*secret.Box, error) {
+	key, created, err := secret.LoadKey(cfg.SecretKey, cfg.SecretKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	if created {
+		slog.Warn("created a new secret key; back it up together with the database", "file", cfg.SecretKeyFile)
+	}
+	return secret.New(key)
 }
 
 // newConnector says how Oblak reaches a Docker host's Runtime. With the fake
