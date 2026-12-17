@@ -1,0 +1,8 @@
+# Keep the build context small and the build reproducible: dependencies and
+# build output are produced inside the image, never copied from your machine.
+.git
+**/node_modules
+backend/internal/web/dist
+oblak
+*.db
+*.db-*

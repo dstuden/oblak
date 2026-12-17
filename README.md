@@ -72,12 +72,18 @@ make build    # builds the frontend, embeds it, produces ./oblak
 | `OBLAK_RUNTIME` | `docker` | `docker` or `fake` (falls back to `fake` if Docker is unreachable) |
 | `OBLAK_ADMIN_EMAIL` | `admin@oblak.local` | Admin seeded on first start |
 | `OBLAK_ADMIN_PASSWORD` | `admin` | Change this for anything but local dev |
+| `OBLAK_PROXMOX` | `fake` | Proxmox client for Docker hosts. Only `fake` exists so far: hosts are simulated in memory and vanish when Oblak restarts ([ADR-0005](docs/adr/0005-proxmox-client-abstraction.md)) |
+| `OBLAK_PROXMOX_TEMPLATE` | `9001` | VM id of the Docker host template |
+| `OBLAK_PROXMOX_POOL` | `oblak` | Proxmox resource pool for Oblak's VMs |
+| `OBLAK_PROXMOX_BRIDGE` | `vmbr0` | Network bridge for the VMs |
+| `OBLAK_PROXMOX_VLAN` | `0` | VLAN tag of the tenant network; `0` = untagged |
 
 ### Demo tips
 
 - **Pull images before the demo** (`docker pull nginx:alpine`). Oblak pulls an image only if it isn't on the machine yet, so a first pull on slow Wi-Fi can leave a Deployment in "v pripravi" for minutes. Already-present images start in about a second.
 - **No Docker?** Run `OBLAK_RUNTIME=fake ./oblak`. Everything works, but nothing really runs, and the header shows a "testni način" badge. Oblak also falls back to this automatically when Docker isn't reachable.
 - **Showing a failure:** an image that doesn't exist (e.g. `oblak-test/nope:1`) fails with Docker's error message. In fake mode, any image name containing `fail` does the same.
+- **Docker hosts in fake mode:** creating one takes about 20 seconds (simulated clone, boot and guest agent). A name containing `fail` makes provisioning fail; `noagent` makes it time out waiting for the guest agent.
 - **Showing crash detection:** `docker kill oblak-<id>` and, within about 10 s, the Deployment turns to "napaka".
 - **Everything is local-only.** The panel and Deployments (ports 20000–20999) listen on `127.0.0.1`, so nothing is reachable from other machines, even on shared Wi-Fi ([ADR-0004](docs/adr/0004-local-only.md)). Containers are named `oblak-<id>` and labelled `oblak.deployment=<id>`.
 

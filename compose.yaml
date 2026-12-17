@@ -1,0 +1,27 @@
+# Runs Oblak in a container on your own machine.
+#
+# Fake mode (the full UI works, but Deployments don't really run):
+#   docker compose up --build
+#
+# Real containers, through your machine's Docker (see compose.docker.yaml):
+#   docker compose -f compose.yaml -f compose.docker.yaml up --build
+#
+# Then open http://localhost:8080 and log in as admin@oblak.local / admin.
+# Start over with an empty database: docker compose down -v
+name: oblak
+
+services:
+  oblak:
+    build: .
+    image: oblak:dev
+    environment:
+      OBLAK_RUNTIME: fake
+      OBLAK_ADMIN_EMAIL: ${OBLAK_ADMIN_EMAIL:-admin@oblak.local}
+      OBLAK_ADMIN_PASSWORD: ${OBLAK_ADMIN_PASSWORD:-admin}
+    ports:
+      - "127.0.0.1:8080:8080" # loopback only, as ADR-0004 asks
+    volumes:
+      - oblak-data:/data # the SQLite database survives restarts
+
+volumes:
+  oblak-data:

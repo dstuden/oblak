@@ -17,7 +17,10 @@ import (
 	"oblak/internal/auth"
 	"oblak/internal/config"
 	"oblak/internal/deployments"
+	"oblak/internal/hosts"
 	"oblak/internal/projects"
+	"oblak/internal/proxmox"
+	pxfake "oblak/internal/proxmox/fake"
 	"oblak/internal/runtime"
 	"oblak/internal/runtime/docker"
 	"oblak/internal/runtime/fake"
@@ -56,9 +59,25 @@ func run() error {
 	}
 	go deploySvc.RunStatusSync(ctx, statusSyncInterval)
 
-	// Deleting a User tears down their Projects, which tear down their Deployments.
+	px := newProxmox(cfg)
+	hostSvc := hosts.NewService(st, px, hosts.Settings{
+		Template: proxmox.VMID(cfg.ProxmoxTemplate),
+		Pool:     cfg.ProxmoxPool,
+		Bridge:   cfg.ProxmoxBridge,
+		VLANTag:  cfg.ProxmoxVLAN,
+		CIUser:   "oblak",
+	})
+	defer hostSvc.Close()
+	if err := hostSvc.RecoverInterrupted(ctx); err != nil {
+		return err
+	}
+	go hostSvc.RunStatusSync(ctx, statusSyncInterval)
+
+	// Deleting a User tears down their Docker hosts first (it fails before
+	// changing anything if one is busy), then their Projects, which tear down
+	// their Deployments.
 	projSvc := projects.NewService(st, deploySvc)
-	authSvc := auth.NewService(st, projSvc)
+	authSvc := auth.NewService(st, auth.Teardowns{hostSvc, projSvc})
 	if err := seedAdmin(ctx, authSvc, cfg); err != nil {
 		return err
 	}
@@ -66,9 +85,11 @@ func run() error {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api.NewHandler(api.Deps{
 		Runtime:     rt.Name(),
+		Proxmox:     string(cfg.Proxmox),
 		Auth:        authSvc,
 		Projects:    projSvc,
 		Deployments: deploySvc,
+		Hosts:       hostSvc,
 	}))
 	mux.Handle("/", web.Handler())
 
@@ -80,7 +101,7 @@ func run() error {
 
 	errc := make(chan error, 1)
 	go func() {
-		slog.Info("oblak listening", "addr", cfg.Addr, "runtime", rt.Name())
+		slog.Info("oblak listening", "addr", cfg.Addr, "runtime", rt.Name(), "proxmox", cfg.Proxmox)
 		errc <- srv.ListenAndServe()
 	}()
 
@@ -112,6 +133,14 @@ func newRuntime(ctx context.Context, cfg config.Config) (runtime.Runtime, func()
 		slog.Warn("falling back to the fake runtime: deployments will not really run", "err", err)
 	}
 	return fake.New(), func() {}
+}
+
+// newProxmox picks the Proxmox client that creates Docker hosts' VMs. Only
+// the fake exists so far (config.Load rejects anything else); its VMs exist
+// only in memory and disappear when Oblak stops.
+func newProxmox(cfg config.Config) proxmox.Client {
+	slog.Warn("using the fake Proxmox client: docker hosts are simulated in memory and vanish on restart")
+	return pxfake.New()
 }
 
 func seedAdmin(ctx context.Context, svc *auth.Service, cfg config.Config) error {

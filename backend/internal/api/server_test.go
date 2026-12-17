@@ -10,10 +10,13 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"oblak/internal/auth"
 	"oblak/internal/deployments"
+	"oblak/internal/hosts"
 	"oblak/internal/projects"
+	pxfake "oblak/internal/proxmox/fake"
 	"oblak/internal/runtime/fake"
 	"oblak/internal/store"
 )
@@ -32,12 +35,20 @@ func newTestServer(t *testing.T) *httptest.Server {
 	deploySvc := deployments.NewService(st, st, rt)
 	t.Cleanup(deploySvc.Wait)
 
+	px := pxfake.New()
+	px.TaskDelay, px.BootDelay = 0, 0
+	hostSvc := hosts.NewService(st, px, hosts.Settings{Template: pxfake.TemplateDocker, Pool: "oblak", Bridge: "vmbr0"})
+	hostSvc.PollInterval = time.Millisecond
+	t.Cleanup(hostSvc.Wait)
+
 	projSvc := projects.NewService(st, deploySvc)
 	srv := httptest.NewServer(NewHandler(Deps{
 		Runtime:     rt.Name(),
-		Auth:        auth.NewService(st, projSvc),
+		Proxmox:     "fake",
+		Auth:        auth.NewService(st, auth.Teardowns{hostSvc, projSvc}),
 		Projects:    projSvc,
 		Deployments: deploySvc,
+		Hosts:       hostSvc,
 	}))
 	t.Cleanup(srv.Close)
 	return srv

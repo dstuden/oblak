@@ -5,8 +5,11 @@ import { apiFetch } from './client';
 export interface Usage {
   projects: number;
   deployments: number;
+  /** Running Deployments. */
   running: number;
-  /** Sum of the Plan prices of running Deployments. Display only. */
+  hosts: number;
+  runningHosts: number;
+  /** Sum of the Plan prices of running Deployments and running Docker hosts. Display only. */
   monthlyCostEurCents: number;
 }
 

@@ -4,6 +4,8 @@ import { apiFetch } from './client';
 export interface Health {
   status: string;
   runtime: 'docker' | 'fake';
+  /** The Proxmox client that creates Docker hosts; only 'fake' exists so far. */
+  proxmox: 'fake' | 'pve';
 }
 
 export function useHealth() {

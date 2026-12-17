@@ -7,16 +7,20 @@ import (
 
 	"oblak/internal/auth"
 	"oblak/internal/deployments"
+	"oblak/internal/hosts"
 	"oblak/internal/projects"
 )
 
 // Deps are the collaborators the HTTP handlers need.
 type Deps struct {
 	// Runtime is the name of the active Runtime ("docker" or "fake"), reported by /api/health.
-	Runtime     string
+	Runtime string
+	// Proxmox is the name of the active Proxmox client ("fake" so far), reported by /api/health.
+	Proxmox     string
 	Auth        *auth.Service
 	Projects    *projects.Service
 	Deployments *deployments.Service
+	Hosts       *hosts.Service
 }
 
 type server struct {
@@ -53,6 +57,16 @@ func NewHandler(deps Deps) http.Handler {
 	mux.HandleFunc("DELETE /api/deployments/{id}", s.requireUser(s.deleteDeployment))
 	mux.HandleFunc("GET /api/deployments/{id}/logs", s.requireUser(s.deploymentLogs))
 
+	// Public, like /api/plans.
+	mux.HandleFunc("GET /api/host-plans", s.listHostPlans)
+	mux.HandleFunc("GET /api/hosts", s.requireUser(s.listHosts))
+	mux.HandleFunc("POST /api/hosts", s.requireUser(s.createHost))
+	mux.HandleFunc("GET /api/hosts/{id}", s.requireUser(s.getHost))
+	mux.HandleFunc("POST /api/hosts/{id}/start", s.requireUser(s.hostActionHandler(s.Hosts.Start)))
+	mux.HandleFunc("POST /api/hosts/{id}/stop", s.requireUser(s.hostActionHandler(s.Hosts.Stop)))
+	mux.HandleFunc("POST /api/hosts/{id}/reboot", s.requireUser(s.hostActionHandler(s.Hosts.Reboot)))
+	mux.HandleFunc("DELETE /api/hosts/{id}", s.requireUser(s.deleteHost))
+
 	// Unknown /api paths return a JSON 404 instead of falling through to the UI.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
@@ -65,5 +79,6 @@ func (s *server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{
 		"status":  "ok",
 		"runtime": s.Runtime,
+		"proxmox": s.Proxmox,
 	})
 }

@@ -32,14 +32,22 @@ _Avoid_: Template, spec, artifact
 The lifecycle state of a Deployment: pending, running, stopped or failed.
 _Avoid_: State, health
 
+**Docker host**:
+A dedicated virtual machine that belongs to one User and runs their Deployments' containers. Oblak creates it on Proxmox from a template, and its Plan sets the machine's size. The User sees that it is their own machine and chooses, for each new Deployment, whether it goes on an existing Docker host or a new one (ADR-0006).
+_Avoid_: VM, server, machine, node, instance
+
+**Host status**:
+The lifecycle state of a Docker host: provisioning, running, stopped, failed or deleting.
+_Avoid_: State, health
+
 ### Pricing
 
 **Plan**:
-A named, fixed-price size tier (e.g. "Mini, 5 €/month") chosen for each Deployment. It is shown only for display; no money moves.
+A named, fixed-price size tier (e.g. "Mini, 5 €/month") chosen for each Deployment, or for each Docker host, where it sets the machine's CPU cores, memory and disk. The two are separate lists for now; once Deployments run on Docker hosts, only host Plans remain (ADR-0006). It is shown only for display; no money moves.
 _Avoid_: Tier, package, SKU, subscription
 
 **Monthly cost**:
-The estimated sum of the Plan prices of a User's running Deployments. Stopped and failed Deployments don't count. Display only.
+The estimated sum of the Plan prices of a User's running Deployments and running Docker hosts. Stopped and failed ones don't count. Display only.
 _Avoid_: Bill, invoice, spend
 
 ## Slovenian UI terms
@@ -54,5 +62,7 @@ The UI is in Slovenian. Always use these translations:
 | Deployment | namestitev |
 | Source | vir: **slika** (Image) or **Compose datoteka** (Compose file) |
 | Status | stanje: **v pripravi** (pending), **deluje** (running), **ustavljena** (stopped), **napaka** (failed) |
+| Docker host | **Docker strežnik** (masculine: ustvarjen, ustavljen) |
+| Host status | stanje: **v pripravi** (provisioning), **deluje** (running), **ustavljen** (stopped), **napaka** (failed), **v brisanju** (deleting) |
 | Plan | paket |
 | Monthly cost | ocenjen mesečni strošek |

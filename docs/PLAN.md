@@ -115,6 +115,12 @@ type Runtime interface {
 | DELETE | `/deployments/{id}` | |
 | GET  | `/deployments/{id}/logs?tail=200` | plain text |
 | GET  | `/admin/overview` | all users, all deployments, total "revenue" |
+| GET  | `/host-plans` | hardcoded host Plans (VM sizes); **public** |
+| GET  | `/hosts` | own Docker hosts (ADR-0006) |
+| POST | `/hosts` | `{name, planId}`; 201, `provisioning`; the VM is created in the background |
+| GET  | `/hosts/{id}` | status, error, ip; never the Proxmox VM id or the agent token |
+| POST | `/hosts/{id}/start` \| `/stop` \| `/reboot` | start on `failed` provisions again from scratch; 502 if Proxmox doesn't carry the action out |
+| DELETE | `/hosts/{id}` | 202, `deleting`; 404 once the VM is gone |
 
 Errors: `{ "error": "message" }` with an appropriate status code.
 
