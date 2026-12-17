@@ -8,6 +8,9 @@
 //   - cloud-init settings apply on the next boot, not to a running VM;
 //   - a failed clone leaves no VM behind, as in Proxmox.
 //
+// Clones of the Docker host template get their own Docker agent certificate
+// on first boot, so provisioning can record it as it would on real VMs.
+//
 // Demo and test tricks, by the name given to Clone:
 //   - "fail" in the name: the clone task fails.
 //   - "noagent" in the name: the guest agent never answers.
@@ -24,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"oblak/internal/agentapi"
 	"oblak/internal/proxmox"
 )
 
@@ -51,6 +55,10 @@ type Template struct {
 	DiskGB   int
 	// BootFiles appear in a clone's filesystem on its first boot.
 	BootFiles map[string]string
+	// DockerAgent says clones run Oblak's Docker agent: on its first boot each
+	// clone gets its own agent certificate at agentapi.CertPath, as a real
+	// clone would when the agent starts (ADR-0007).
+	DockerAgent bool
 }
 
 // Client is the fake Proxmox client. The zero value is not usable; call New.
@@ -81,6 +89,7 @@ type vm struct {
 	sshKeys                 []string
 	vlanTag                 int
 	agent, noAgent          bool
+	dockerAgent             bool
 
 	state     proxmox.PowerState
 	startedAt time.Time
@@ -114,7 +123,7 @@ func New() *Client {
 		tasks:     map[proxmox.TaskID]*task{},
 	}
 	c.AddTemplate(Template{ID: TemplateUbuntu, Name: "tpl-ubuntu-24.04", Cores: 1, MemoryMB: 1024, DiskGB: 10})
-	c.AddTemplate(Template{ID: TemplateDocker, Name: "tpl-docker-host", Cores: 1, MemoryMB: 1024, DiskGB: 20})
+	c.AddTemplate(Template{ID: TemplateDocker, Name: "tpl-docker-host", Cores: 1, MemoryMB: 1024, DiskGB: 20, DockerAgent: true})
 	c.AddTemplate(Template{
 		ID: TemplateK3s, Name: "tpl-k3s", Cores: 2, MemoryMB: 2048, DiskGB: 20,
 		BootFiles: map[string]string{KubeconfigPath: fakeKubeconfig},
@@ -129,7 +138,7 @@ func (c *Client) AddTemplate(t Template) {
 	c.vms[t.ID] = &vm{
 		id: t.ID, name: t.Name, template: true,
 		cores: t.Cores, memoryMB: t.MemoryMB, diskGB: t.DiskGB,
-		agent: true, state: proxmox.Stopped,
+		agent: true, state: proxmox.Stopped, dockerAgent: t.DockerAgent,
 		bootFiles: t.BootFiles, files: map[string][]byte{},
 	}
 }
@@ -168,7 +177,7 @@ func (c *Client) Clone(ctx context.Context, req proxmox.CloneRequest) (proxmox.T
 	v := &vm{
 		id: req.NewID, name: req.Name, pool: req.Pool,
 		cores: tpl.cores, memoryMB: tpl.memoryMB, diskGB: tpl.diskGB,
-		agent: tpl.agent, noAgent: strings.Contains(req.Name, "noagent"),
+		agent: tpl.agent, noAgent: strings.Contains(req.Name, "noagent"), dockerAgent: tpl.dockerAgent,
 		state: proxmox.Stopped, bootFiles: tpl.bootFiles, files: map[string][]byte{},
 	}
 	c.vms[v.id] = v
@@ -541,6 +550,13 @@ func (c *Client) boot(v *vm, at time.Time) {
 		v.booted = true
 		for p, content := range v.bootFiles {
 			v.files[p] = []byte(content)
+		}
+		if v.dockerAgent {
+			// Generating a key can't realistically fail; if it did, the
+			// certificate is missing and provisioning reports that.
+			if certPEM, _, err := agentapi.NewSelfSignedCert(); err == nil {
+				v.files[agentapi.CertPath] = certPEM
+			}
 		}
 	}
 }

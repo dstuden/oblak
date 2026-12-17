@@ -13,7 +13,7 @@ import (
 
 var _ hosts.Store = (*Store)(nil)
 
-const hostColumns = `id, user_id, name, plan_id, status, error, vmid, ip, agent_token, created_at`
+const hostColumns = `id, user_id, name, plan_id, status, error, vmid, ip, agent_token, agent_cert_sha256, created_at`
 
 func (s *Store) CreateHost(ctx context.Context, h hosts.Host) (hosts.Host, error) {
 	res, err := s.db.ExecContext(ctx, `
@@ -64,10 +64,10 @@ func (s *Store) SetHostVM(ctx context.Context, id int64, vmid proxmox.VMID) erro
 	return err
 }
 
-func (s *Store) SetHostReady(ctx context.Context, id int64, ip, agentToken string) error {
+func (s *Store) SetHostReady(ctx context.Context, id int64, ip, agentToken, agentCertSHA256 string) error {
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE hosts SET status = ?, error = '', ip = ?, agent_token = ? WHERE id = ?`,
-		hosts.StatusRunning, ip, agentToken, id)
+		`UPDATE hosts SET status = ?, error = '', ip = ?, agent_token = ?, agent_cert_sha256 = ? WHERE id = ?`,
+		hosts.StatusRunning, ip, agentToken, agentCertSHA256, id)
 	return err
 }
 
@@ -100,7 +100,7 @@ func scanHost(row scanner) (hosts.Host, error) {
 		createdAt int64
 	)
 	err := row.Scan(&h.ID, &h.UserID, &h.Name, &h.PlanID, &h.Status, &h.Error,
-		&vmid, &h.IP, &h.AgentToken, &createdAt)
+		&vmid, &h.IP, &h.AgentToken, &h.AgentCertSHA256, &createdAt)
 	if err != nil {
 		return hosts.Host{}, err
 	}

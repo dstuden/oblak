@@ -1,0 +1,19 @@
+# systemd unit for the Docker agent (ADR-0007), installed in the Docker host
+# VM template as /etc/systemd/system/oblak-agent.service. See deploy/README.md.
+[Unit]
+Description=Oblak Docker agent
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+ExecStart=/usr/local/bin/oblak-agent
+Restart=on-failure
+RestartSec=2
+# Runs as root: it drives the Docker socket, which is root-equivalent anyway.
+# Acceptable only because the VM belongs to one User (ADR-0006).
+StateDirectory=oblak-agent
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

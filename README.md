@@ -63,6 +63,8 @@ make build    # builds the frontend, embeds it, produces ./oblak
 ./oblak       # open http://localhost:8080
 ```
 
+The Docker agent that runs on every Docker host is a separate binary for Linux VMs: `make build-agent` produces `./oblak-agent` (see [deploy/README.md](deploy/README.md) and [ADR-0007](docs/adr/0007-docker-agent-protocol.md)).
+
 ### Configuration
 
 | Variable | Default | Description |
@@ -90,8 +92,10 @@ make build    # builds the frontend, embeds it, produces ./oblak
 ## Repository layout
 
 ```
-backend/       Go: cmd/oblak + internal/{api, auth, config, deployments, plans, runtime, store, web}
+backend/       Go: cmd/oblak + internal/{api, auth, config, deployments, hosts, plans, proxmox, runtime, store, web}
+               cmd/oblak-agent + internal/{agentapi, agentserver}: the Docker agent on each Docker host
 frontend/      React app
+deploy/        Docker host template: agent systemd unit and how to build the template
 docs/
   PLAN.md      implementation plan, data model, API, milestones
   adr/         architecture decision records
